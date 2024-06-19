@@ -35,14 +35,17 @@ public class ParcelLockerOperatorAnalysisData : AnalysisData
 
         foreach (string line in lines)
         {
-            if (!string.IsNullOrWhiteSpace(line))
-            {
-                string[] splits = line.Split('\t');
+            if (string.IsNullOrWhiteSpace(line))
+                continue;
+            
+            if (line.StartsWith("// "))
+                continue;
+            
+            string[] splits = line.Split('\t');
                 
-                if (splits.Length == 1) throw new Exception();
+            if (splits.Length == 1) throw new Exception();
                 
-                Branding.Add(splits[0], splits.Skip(1).ToList());
-            }
+            Branding.Add(splits[0], splits.Skip(1).ToList());
         }
     }
 

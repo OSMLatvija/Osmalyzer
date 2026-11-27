@@ -234,6 +234,9 @@ public static class WebsiteBrowsingHelper
                 ..
                 source.LastIndexOf("</pre>", StringComparison.Ordinal)
             ];
+
+            // The page's HTML escapes the text, e.g. "Sky&More" comes as "Sky&amp;More"
+            source = System.Net.WebUtility.HtmlDecode(source);
         }
 
         return source;

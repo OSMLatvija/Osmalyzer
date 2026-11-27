@@ -31,9 +31,8 @@ public class ItellaParcelLockerAnalysisData : ParcelLockerAnalysisData
         // list at https://itella.lv/en/private-customer/parcel-locker-locations/
         // query to get json data at https://itella.lv/wp-admin/admin-ajax.php
 
-        WebsiteDownloadHelper.DownloadPostJson(
-            "https://itella.lv/wp-admin/admin-ajax.php",
-            [ ("action","ld_get_baltics_lockers") ],
+        WebsiteBrowsingHelper.DownloadPage( // the server drops HttpClient's TLS handshake, but serves the browser
+            "https://itella.lv/wp-admin/admin-ajax.php?action=ld_get_baltics_lockers",
             DataFileName
         );
     }
@@ -44,6 +43,9 @@ public class ItellaParcelLockerAnalysisData : ParcelLockerAnalysisData
         _pickupPoints = new List<ParcelPickupPoint>();
 
         string source = File.ReadAllText(DataFileName);
+
+        // Due to headless browsing, it's wrapped in boilerplate HTML that we need to strip
+        source = WebsiteBrowsingHelper.TryUnwrapJsonFromBoilerplateHtml(source);
 
         // Data structure: {"success": true,"data": [  item, item, ...  ]}
 

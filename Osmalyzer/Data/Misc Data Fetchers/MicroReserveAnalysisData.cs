@@ -43,7 +43,10 @@ public class MicroReserveAnalysisData : AnalysisData, IDatedAnalysisData
     protected override void DoPrepare()
     {
         // Data comes in a zip file, so unzip
-            
+
+        if (Directory.Exists(ExtractionFolder))
+            Directory.Delete(ExtractionFolder, true); // the files have been renamed before, so don't leave old ones behind
+
         ZipHelper.ExtractZipFile(
             Path.Combine(CacheBasePath, DataFileIdentifier + @".zip"),
             Path.GetFullPath(ExtractionFolder)
@@ -67,8 +70,17 @@ public class MicroReserveAnalysisData : AnalysisData, IDatedAnalysisData
         }
         
         // Parse
-        
-        string projectionfilePath = Path.Combine(Path.GetFullPath(ExtractionFolder), "GIS_OZOLS_Microreserves_PUB.prj");
+
+        // The files have been "GIS_OZOLS_Microreserves_PUB.*" and are now "Mikroliegumi.*", so find them by extension,
+        // skipping the buffer zones ("MikroliegumuBuferzonas.*") that come with them
+        string[] shapefiles = Directory.GetFiles(Path.GetFullPath(ExtractionFolder), "*.shp")
+                                       .Where(f => !Path.GetFileName(f).Contains("Buferzon", StringComparison.OrdinalIgnoreCase))
+                                       .ToArray();
+        if (shapefiles.Length != 1) throw new Exception("Expected exactly one micro-reserve shapefile in the data, found: " + string.Join(", ", shapefiles.Select(Path.GetFileName)));
+
+        string shapefilePath = shapefiles[0];
+
+        string projectionfilePath = Path.ChangeExtension(shapefilePath, ".prj");
         CoordinateSystem ourWkt = new CoordinateSystemFactory().CreateFromWkt(File.ReadAllText(projectionfilePath));
             
         GeographicCoordinateSystem wgs84 = GeographicCoordinateSystem.WGS84;
@@ -77,8 +89,6 @@ public class MicroReserveAnalysisData : AnalysisData, IDatedAnalysisData
             ourWkt, 
             wgs84
         );
-
-        string shapefilePath = Path.Combine(Path.GetFullPath(ExtractionFolder), "GIS_OZOLS_Microreserves_PUB.shp");
 
         using ShapefileDataReader shapefileReader = new ShapefileDataReader(shapefilePath, GeometryFactory.Default);
 
@@ -95,7 +105,7 @@ public class MicroReserveAnalysisData : AnalysisData, IDatedAnalysisData
             
         dumpFileWriter.WriteLine(string.Join("\t", dbaseHeader.Fields.Select(f => f.Type.Name)));
             
-        string xmlPath = Path.Combine(Path.GetFullPath(ExtractionFolder), "GIS_OZOLS_Microreserves_PUB.shp.xml");
+        string xmlPath = shapefilePath + ".xml";
         MatchCollection fieldDescMatches = Regex.Matches(File.ReadAllText(xmlPath), @"<attrlabl Sync=""TRUE"">([^<]+)</attrlabl><attalias Sync=""TRUE"">([^<]+)</attalias>");
 
         dumpFileWriter.WriteLine(string.Join("\t", dbaseHeader.Fields.Select(f =>
@@ -113,7 +123,9 @@ public class MicroReserveAnalysisData : AnalysisData, IDatedAnalysisData
 #endif
 
         // Read shapes
-            
+
+        Reserves = [ ];
+
         while (shapefileReader.Read())
         {
             Geometry geometry = shapefileReader.Geometry;
@@ -126,61 +138,32 @@ public class MicroReserveAnalysisData : AnalysisData, IDatedAnalysisData
             for (int i = 0; i < dbaseHeader.Fields.Length; i++)
                 values[i] = shapefileReader.GetValue(i + 1); // 0 is apparently the shape itself and columns start with 1 - this doesn't exactly match XML 
 
-            int mrObject = (int)(double)values[1]!;
-            int mrType = (int)(double)values[8]!;
-                
+            // The data used to also have a protection object field (biotope, species or both), but now only has the type
+            int mrType = Convert.ToInt32(values[Array.FindIndex(dbaseHeader.Fields, f => f.Name == "MR_TYPE")]);
+
             dumpFileWriter.WriteLine(
                 string.Join("\t", values.Select(v => v != null ? v.ToString() : "NULL")) +
-                "\t" + MakeProtectionObjectValue(mrObject, mrType)
+                "\t" + MakeTypeValue(mrType)
             );
-                
-            [Pure]
-            static string MakeProtectionObjectValue(int mrObject, int mrType)
-            {
-                switch (mrObject)
-                {
-                    case 0: // Nav definēts
-                        return MakeTypeValue(mrType); 
-                    // There is exactly 1 entry 0-4 - "birds" type but undefined object
-                            
-                    case 1: // Biotops un suga
-                        if (mrType == 10)
-                            return "biotope";
-                                
-                        return "biotope; " + MakeTypeValue(mrType);
-                            
-                    case 2: // Biotops
-                        if (mrType != 10) throw new NotImplementedException();
-                        // All entries are 2-10
-                            
-                        return "biotope";
-                            
-                    case 3: // Suga
-                        return MakeTypeValue(mrType);
-                        
-                    default: 
-                        throw new NotImplementedException();
-                }
 
-                [Pure]
-                static string MakeTypeValue(int mrType)
+            [Pure]
+            static string MakeTypeValue(int mrType)
+            {
+                switch (mrType)
                 {
-                    switch (mrType)
-                    {
-                        case 0:  return "amphibians"; // Abinieki
-                        case 1:  return "reptiles"; // Rāpuļi
-                        case 2:  return "invertebrates"; // Bezmugurkaulnieki
-                        case 3:  return "fish"; // Zivis
-                        case 4:  return "birds"; // Putni
-                        case 5:  return "mammals"; // Zīdītāji
-                        case 6:  return "vascular plants and ferns"; // Vaskulārie augi un paparžaugi
-                        case 7:  return "lichens"; // Ķērpji
-                        case 8:  return "moss"; // Sūnas
-                        case 9:  return "mushrooms"; // Sēnes
-                        case 10: return "biotope"; // Biotopi
-                            
-                        default: throw new NotImplementedException();
-                    }
+                    case 0:  return "amphibians"; // Abinieki
+                    case 1:  return "reptiles"; // Rāpuļi
+                    case 2:  return "invertebrates"; // Bezmugurkaulnieki
+                    case 3:  return "fish"; // Zivis
+                    case 4:  return "birds"; // Putni
+                    case 5:  return "mammals"; // Zīdītāji
+                    case 6:  return "vascular plants and ferns"; // Vaskulārie augi un paparžaugi
+                    case 7:  return "lichens"; // Ķērpji
+                    case 8:  return "moss"; // Sūnas
+                    case 9:  return "mushrooms"; // Sēnes
+                    case 10: return "biotope"; // Biotopi
+
+                    default: throw new NotImplementedException();
                 }
             }
 #endif

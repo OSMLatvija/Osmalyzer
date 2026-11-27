@@ -7,7 +7,7 @@ public class LithuaniaOsmAnalysisData : OsmAnalysisData
 
     protected override string CountryName => "Lithuania";
 
-    protected override string DownloadUrlSubpage => "europe/lithuania.html";
+    protected override string DownloadUrlSubpage => "europe/lithuania/index.html";
     
     protected override string DownloadUrlFile => "europe/lithuania-latest.osm.pbf";
 }

@@ -332,7 +332,7 @@ public abstract class PublicTransportStopAnalyzer<T> : Analyzer
         }
 
 #if DEBUG
-        SuggestedActionApplicator.ApplyAndProposeXml(osmStops, validation.Changes, this);
+        SuggestedActionApplicator.ApplyAndProposeXml(masterData, validation.Changes, this);
         SuggestedActionApplicator.ExplainForReport(validation.Changes, report, GroupDesignation.ProposedChanges);
 #endif
     }

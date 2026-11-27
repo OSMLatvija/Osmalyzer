@@ -9,7 +9,9 @@ public static class SuggestedActionApplicator
 {
     public static OsmData Apply(OsmData data, List<SuggestedAction> changes, bool temporary)
     {
-        if (data.CanUndo) throw new InvalidOperationException();
+        // Edits are recorded in the history of the data that owns the elements, so a filtered subset would never get unwound
+        if (data.Elements.Count > 0 && data.Elements[0].Owner != data) throw new InvalidOperationException("Suggested actions must be applied to the master data, not a filtered subset of it");
+        if (data.CanUndo) throw new InvalidOperationException("Data still has changes from a previous application that were not unwound");
 
         Stopwatch mainStopwatch = Stopwatch.StartNew();
         foreach (SuggestedAction change in changes)

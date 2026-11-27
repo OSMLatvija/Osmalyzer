@@ -15,20 +15,14 @@ public class GTFSVisits
     {
         _visits = [ ];
             
-        string[] lines = File.ReadAllLines(dataFileName);
+        using GTFSCsvReader csv = new GTFSCsvReader(dataFileName);
 
-        for (int i = 0; i < lines.Length; i++)
+        while (csv.Read())
         {
-            if (i == 0) // header row
-                continue;
-
             // https://gtfs.org/documentation/schedule/reference/#stopstxt
-            
-            string line = lines[i];
+
             // trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type,drop_off_type
             // 3853,06:44:00,06:44:00,1336,7,0,3,3
-
-            List<string> segments = line.Split(',').Select(s => s.Trim()).ToList();
 
             // trip_id - 3853
             // arrival_time - 06:44:00
@@ -39,21 +33,21 @@ public class GTFSVisits
             // pickup_type - 3
             // drop_off_type - 3
 
-            string tripId = segments[0];
+            string tripId = csv.GetString(0);
             GTFSTrip? trip = trips.GetTrip(tripId);
 
-            string stopId = segments[3];
+            string stopId = csv.GetString(3);
             GTFSStop? stop = stops.GetStop(stopId);
-            if (stop == null) 
+            if (stop == null)
                 continue; // broken data?
 
             GTFSPickupType pickupType = GTFSPickupType.Unknown;
-            if (segments.Count > 6)
-                pickupType = GetPickupTypeFromValue(segments[6]);
-            
+            if (csv.FieldCount > 6)
+                pickupType = GetPickupTypeFromValue(csv.GetString(6));
+
             GTFSDropoffType dropOffType = GTFSDropoffType.Unknown;
-            if (segments.Count > 7)
-                dropOffType = GetDropoffTypeFromValue(segments[7]);
+            if (csv.FieldCount > 7)
+                dropOffType = GetDropoffTypeFromValue(csv.GetString(7));
             
             GTFSVisit newVisit = new GTFSVisit(trip, stop, pickupType, dropOffType);
 

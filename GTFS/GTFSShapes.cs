@@ -27,48 +27,42 @@ public class GTFSShapes
     
     private void Parse(string dataFileName)
     {
-        string[] lines = File.ReadAllLines(dataFileName);
+        using GTFSCsvReader csv = new GTFSCsvReader(dataFileName);
 
-        if (lines.Length < 2)
+        if (csv.Headers.Count == 0)
             return;
 
-        string header = lines[0];
-        string[] headers = header.Split(',').Select(s => s.Trim()).ToArray();
-
-        int shapeIdIndex = headers.IndexOf("shape_id");
-        int shapeLatIndex = headers.IndexOf("shape_pt_lat");
-        int shapeLonIndex = headers.IndexOf("shape_pt_lon");
-        int shapeSequenceIndex = headers.IndexOf("shape_pt_sequence");
-        int shapeDistanceIndex = Array.IndexOf(headers, "shape_dist_traveled");
+        int shapeIdIndex = csv.IndexOf("shape_id");
+        int shapeLatIndex = csv.IndexOf("shape_pt_lat");
+        int shapeLonIndex = csv.IndexOf("shape_pt_lon");
+        int shapeSequenceIndex = csv.IndexOf("shape_pt_sequence");
+        int shapeDistanceIndex = csv.IndexOf("shape_dist_traveled");
 
         if (shapeIdIndex == -1) throw new Exception($"Missing required column 'shape_id' in {dataFileName}");
         if (shapeLatIndex == -1) throw new Exception($"Missing required column 'shape_pt_lat' in {dataFileName}");
         if (shapeLonIndex == -1) throw new Exception($"Missing required column 'shape_pt_lon' in {dataFileName}");
         if (shapeSequenceIndex == -1) throw new Exception($"Missing required column 'shape_pt_sequence' in {dataFileName}");
 
-        for (int i = 1; i < lines.Length; i++)
+        while (csv.Read())
         {
-            string row = lines[i];
-            List<string> segments = row.Split(',').Select(s => s.Trim()).ToList();
-
-            if (segments.Count <= shapeIdIndex || segments.Count <= shapeLatIndex || segments.Count <= shapeLonIndex || segments.Count <= shapeSequenceIndex)
+            if (csv.FieldCount <= shapeIdIndex || csv.FieldCount <= shapeLatIndex || csv.FieldCount <= shapeLonIndex || csv.FieldCount <= shapeSequenceIndex)
                 continue;
 
-            string id = segments[shapeIdIndex];
+            string id = csv.GetString(shapeIdIndex);
             if (string.IsNullOrWhiteSpace(id))
                 continue;
 
-            if (!double.TryParse(segments[shapeLatIndex], out double lat))
+            if (!double.TryParse(csv.GetString(shapeLatIndex), out double lat))
                 continue;
-            if (!double.TryParse(segments[shapeLonIndex], out double lon))
+            if (!double.TryParse(csv.GetString(shapeLonIndex), out double lon))
                 continue;
-            if (!int.TryParse(segments[shapeSequenceIndex], out int sequence))
+            if (!int.TryParse(csv.GetString(shapeSequenceIndex), out int sequence))
                 continue;
 
             double? distanceTraveled = null;
-            if (shapeDistanceIndex != -1 && shapeDistanceIndex < segments.Count)
+            if (shapeDistanceIndex != -1 && shapeDistanceIndex < csv.FieldCount)
             {
-                string distanceValue = segments[shapeDistanceIndex];
+                string distanceValue = csv.GetString(shapeDistanceIndex);
                 if (!string.IsNullOrWhiteSpace(distanceValue) && double.TryParse(distanceValue, out double distance))
                     distanceTraveled = distance;
             }

@@ -15,18 +15,12 @@ public class GTFSServices
     {
         _services = new Dictionary<string, GTFSService>(StringComparer.OrdinalIgnoreCase);
 
-        string[] lines = File.ReadAllLines(dataFileName);
+        using GTFSCsvReader csv = new GTFSCsvReader(dataFileName);
 
-        for (int i = 0; i < lines.Length; i++)
+        while (csv.Read())
         {
-            if (i == 0) // header row
-                continue;
-            
-            string line = lines[i];
             // service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date
             // 24837,0,0,0,0,0,1,1,20230415,20240401
-
-            List<string> segments = line.Split(',').Select(s => s.Trim()).ToList();
 
             // service_id - 24837
             // monday - 0
@@ -39,7 +33,7 @@ public class GTFSServices
             // start_date - 20230415
             // end_date - 20240401
 
-            string serviceId = segments[0];
+            string serviceId = csv.GetString(0);
 
             GTFSService service = new GTFSService(serviceId);
             _services.TryAdd(service.Id, service);

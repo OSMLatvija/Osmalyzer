@@ -13,44 +13,39 @@ public class GTFSRoutes
 
     public GTFSRoutes(string dataFileName, GTFSAgencies? agencies)
     {
-        string[] lines = File.ReadAllLines(dataFileName);
+        using GTFSCsvReader csv = new GTFSCsvReader(dataFileName);
 
         _routes = new Dictionary<string, GTFSRoute>(StringComparer.OrdinalIgnoreCase);
 
-        if (lines.Length < 2)
+        if (csv.Headers.Count == 0)
             return;
 
-        string[] headers = lines[0].Split(',').Select(s => s.Trim()).ToArray();
-
-        int routeIdIndex = headers.IndexOf("route_id");
-        int agencyIdIndex = headers.IndexOf("agency_id");
-        int shortNameIndex = headers.IndexOf("route_short_name");
-        int longNameIndex = headers.IndexOf("route_long_name");
+        int routeIdIndex = csv.IndexOf("route_id");
+        int agencyIdIndex = csv.IndexOf("agency_id");
+        int shortNameIndex = csv.IndexOf("route_short_name");
+        int longNameIndex = csv.IndexOf("route_long_name");
 
         if (routeIdIndex == -1) throw new Exception($"Missing required column 'route_id' in {dataFileName}");
 
-        for (int i = 1; i < lines.Length; i++)
+        while (csv.Read())
         {
-            string line = lines[i];
-            List<string> segments = line.Split(',').Select(s => s.Trim()).ToList();
-
-            if (segments.Count <= routeIdIndex)
+            if (csv.FieldCount <= routeIdIndex)
                 continue;
 
-            string id = GetValue(segments, routeIdIndex);
+            string id = csv.GetString(routeIdIndex);
             if (string.IsNullOrWhiteSpace(id))
                 continue;
 
-            string number = shortNameIndex != -1 && shortNameIndex < segments.Count ? GetValue(segments, shortNameIndex) : "";
-            string name = longNameIndex != -1 && longNameIndex < segments.Count ? GetValue(segments, longNameIndex) : number;
+            string number = shortNameIndex != -1 && shortNameIndex < csv.FieldCount ? csv.GetString(shortNameIndex) : "";
+            string name = longNameIndex != -1 && longNameIndex < csv.FieldCount ? csv.GetString(longNameIndex) : number;
 
             if (string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(number))
                 name = number;
 
             GTFSAgency? agency = null;
-            if (agencies != null && agencyIdIndex != -1 && agencyIdIndex < segments.Count)
+            if (agencies != null && agencyIdIndex != -1 && agencyIdIndex < csv.FieldCount)
             {
-                string agencyId = GetValue(segments, agencyIdIndex);
+                string agencyId = csv.GetString(agencyIdIndex);
                 if (!string.IsNullOrWhiteSpace(agencyId))
                     agency = agencies.GetAgency(agencyId);
             }
@@ -61,21 +56,6 @@ public class GTFSRoutes
             _routes.TryAdd(route.Id, route);
 
             agency?.AddRoute(route);
-        }
-
-        return;
-
-        [Pure]
-        static string GetValue(List<string> segments, int i)
-        {
-            string segment = segments[i];
-
-            if (segment.Length <= 2) return segment;
-
-            if (segment.StartsWith('"') && segment.EndsWith('"'))
-                return segment.Substring(1, segment.Length - 2).Replace("\"\"", "\"");
-
-            return segment;
         }
     }
 

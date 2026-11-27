@@ -13,36 +13,33 @@ public class GTFSStops
         
     public GTFSStops(string dataFileName)
     {
-        string[] lines = File.ReadAllLines(dataFileName);
-        
+        using GTFSCsvReader csv = new GTFSCsvReader(dataFileName);
+
         _stops = new Dictionary<string, GTFSStop>(StringComparer.OrdinalIgnoreCase);
 
-        if (lines.Length < 2)
+        if (csv.Headers.Count == 0)
             throw new Exception($"Missing data in {dataFileName}");
-        
-        string header = lines[0];
-        string[] headers = header.Split(',').Select(s => s.Trim()).ToArray();
-        
-        int stopIdIndex = headers.IndexOf("stop_id");
-        int stopNameIndex = headers.IndexOf("stop_name");
-        int stopLatIndex = headers.IndexOf("stop_lat");
-        int stopLonIndex = headers.IndexOf("stop_lon");
-        
+
+        int stopIdIndex = csv.IndexOf("stop_id");
+        int stopNameIndex = csv.IndexOf("stop_name");
+        int stopLatIndex = csv.IndexOf("stop_lat");
+        int stopLonIndex = csv.IndexOf("stop_lon");
+
         if (stopIdIndex == -1) throw new Exception($"Missing required column 'stop_id' in {dataFileName}");
         if (stopNameIndex == -1) throw new Exception($"Missing required column 'stop_name' in {dataFileName}");
         if (stopLatIndex == -1) throw new Exception($"Missing required column 'stop_lat' in {dataFileName}");
         if (stopLonIndex == -1) throw new Exception($"Missing required column 'stop_lon' in {dataFileName}");
-        
-        int stopLocationTypeIndex = Array.IndexOf(headers, "location_type");
 
-        for (int i = 1; i < lines.Length; i++)
+        int stopLocationTypeIndex = csv.IndexOf("location_type");
+
+        bool anyRows = false;
+
+        while (csv.Read())
         {
-            string row = lines[i];
-            
+            anyRows = true;
+
             // stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,stop_url,location_type,parent_station
             // 0470,,"Tallinas iela",,56.95896,24.14143,https://saraksti.rigassatiksme.lv,,
-
-            List<string> segments = row.Split(',').Select(s => s.Trim()).ToList();
 
             // stop_id - 0470
             // stop_code - 
@@ -54,16 +51,16 @@ public class GTFSStops
             // location_type - 
             // parent_station - 
 
-            string id = segments[stopIdIndex];
-            string name = GetName(segments[stopNameIndex]);
-            if (!double.TryParse(segments[stopLatIndex], out double lat)) 
+            string id = csv.GetString(stopIdIndex);
+            string name = csv.GetString(stopNameIndex);
+            if (!double.TryParse(csv.GetString(stopLatIndex), out double lat))
                 continue; // broken data
-            if (!double.TryParse(segments[stopLonIndex], out double lon)) 
+            if (!double.TryParse(csv.GetString(stopLonIndex), out double lon))
                 continue; // broken data
-            
+
             GTFSStopLocationType locationType = GTFSStopLocationType.Unknown;
             if (stopLocationTypeIndex != -1)
-                locationType = GetLocationTypeFromValue(segments[stopLocationTypeIndex]);
+                locationType = GetLocationTypeFromValue(csv.GetString(stopLocationTypeIndex));
             // For example JAP lists both stops and stop areas as "stations"
             // stop_id,stop_code,stop_name,stop_desc,stop_lat,stop_lon,zone_id,stop_url,location_type,parent_station,stop_timezone,wheelchair_boarding,platform_code
             // JAP:StopArea:835383405,,Rosība,,56.63849,23.76673,,,1,,,0,
@@ -80,19 +77,11 @@ public class GTFSStops
             // todo: report these as problems? only if coord different? store both names?
         }
 
+        if (!anyRows)
+            throw new Exception($"Missing data in {dataFileName}");
+
         return;
 
-
-        [Pure]
-        static string GetName(string value)
-        {
-            if (value.Length <= 2) return value;
-            
-            if (value.StartsWith('"') && value.EndsWith('"'))
-                return value.Substring(1, value.Length - 2).Replace("\"\"", "\"");
-            
-            return value;
-        }
 
         [Pure]
         static GTFSStopLocationType GetLocationTypeFromValue(string value)

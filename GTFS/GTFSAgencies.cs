@@ -33,57 +33,52 @@ public class GTFSAgencies
         if (!File.Exists(dataFileName))
             return;
 
-        string[] lines = File.ReadAllLines(dataFileName);
+        using GTFSCsvReader csv = new GTFSCsvReader(dataFileName);
 
-        if (lines.Length < 2)
+        if (csv.Headers.Count == 0)
             return;
 
-        string[] headers = lines[0].Split(',').Select(s => s.Trim()).ToArray();
-
-        int agencyIdIndex = Array.IndexOf(headers, "agency_id");
-        int agencyNameIndex = Array.IndexOf(headers, "agency_name");
-        int agencyUrlIndex = Array.IndexOf(headers, "agency_url");
-        int agencyTimezoneIndex = Array.IndexOf(headers, "agency_timezone");
-        int agencyLangIndex = Array.IndexOf(headers, "agency_lang");
-        int agencyPhoneIndex = Array.IndexOf(headers, "agency_phone");
-        int agencyFareUrlIndex = Array.IndexOf(headers, "agency_fare_url");
-        int agencyEmailIndex = Array.IndexOf(headers, "agency_email");
+        int agencyIdIndex = csv.IndexOf("agency_id");
+        int agencyNameIndex = csv.IndexOf("agency_name");
+        int agencyUrlIndex = csv.IndexOf("agency_url");
+        int agencyTimezoneIndex = csv.IndexOf("agency_timezone");
+        int agencyLangIndex = csv.IndexOf("agency_lang");
+        int agencyPhoneIndex = csv.IndexOf("agency_phone");
+        int agencyFareUrlIndex = csv.IndexOf("agency_fare_url");
+        int agencyEmailIndex = csv.IndexOf("agency_email");
 
         if (agencyNameIndex == -1) throw new Exception($"Missing required column 'agency_name' in {dataFileName}");
         if (agencyUrlIndex == -1) throw new Exception($"Missing required column 'agency_url' in {dataFileName}");
         if (agencyTimezoneIndex == -1) throw new Exception($"Missing required column 'agency_timezone' in {dataFileName}");
 
-        for (int i = 1; i < lines.Length; i++)
+        while (csv.Read())
         {
-            string row = lines[i];
-            List<string> segments = row.Split(',').Select(s => s.Trim()).ToList();
-
-            if (segments.Count <= agencyNameIndex || segments.Count <= agencyUrlIndex || segments.Count <= agencyTimezoneIndex)
+            if (csv.FieldCount <= agencyNameIndex || csv.FieldCount <= agencyUrlIndex || csv.FieldCount <= agencyTimezoneIndex)
                 continue;
 
-            string agencyId = agencyIdIndex != -1 && agencyIdIndex < segments.Count ? GetValue(segments[agencyIdIndex]) : GetValue(segments[agencyNameIndex]);
-            string agencyName = GetValue(segments[agencyNameIndex]);
-            string agencyUrl = GetValue(segments[agencyUrlIndex]);
-            string agencyTimezone = GetValue(segments[agencyTimezoneIndex]);
+            string agencyId = agencyIdIndex != -1 && agencyIdIndex < csv.FieldCount ? csv.GetString(agencyIdIndex) : csv.GetString(agencyNameIndex);
+            string agencyName = csv.GetString(agencyNameIndex);
+            string agencyUrl = csv.GetString(agencyUrlIndex);
+            string agencyTimezone = csv.GetString(agencyTimezoneIndex);
 
             if (string.IsNullOrWhiteSpace(agencyName) || string.IsNullOrWhiteSpace(agencyUrl) || string.IsNullOrWhiteSpace(agencyTimezone))
                 continue;
 
             string? agencyLanguage = null;
-            if (agencyLangIndex != -1 && agencyLangIndex < segments.Count)
-                agencyLanguage = GetValue(segments[agencyLangIndex]);
+            if (agencyLangIndex != -1 && agencyLangIndex < csv.FieldCount)
+                agencyLanguage = csv.GetString(agencyLangIndex);
 
             string? agencyPhone = null;
-            if (agencyPhoneIndex != -1 && agencyPhoneIndex < segments.Count)
-                agencyPhone = GetValue(segments[agencyPhoneIndex]);
+            if (agencyPhoneIndex != -1 && agencyPhoneIndex < csv.FieldCount)
+                agencyPhone = csv.GetString(agencyPhoneIndex);
 
             string? agencyFareUrl = null;
-            if (agencyFareUrlIndex != -1 && agencyFareUrlIndex < segments.Count)
-                agencyFareUrl = GetValue(segments[agencyFareUrlIndex]);
+            if (agencyFareUrlIndex != -1 && agencyFareUrlIndex < csv.FieldCount)
+                agencyFareUrl = csv.GetString(agencyFareUrlIndex);
 
             string? agencyEmail = null;
-            if (agencyEmailIndex != -1 && agencyEmailIndex < segments.Count)
-                agencyEmail = GetValue(segments[agencyEmailIndex]);
+            if (agencyEmailIndex != -1 && agencyEmailIndex < csv.FieldCount)
+                agencyEmail = csv.GetString(agencyEmailIndex);
 
             GTFSAgency agency = new GTFSAgency(
                 agencyId,
@@ -98,18 +93,6 @@ public class GTFSAgencies
 
             _agencies.TryAdd(agency.Id, agency);
         }
-    }
-
-    [Pure]
-    private static string GetValue(string value)
-    {
-        if (value.Length <= 2)
-            return value;
-
-        if (value.StartsWith('"') && value.EndsWith('"'))
-            return value.Substring(1, value.Length - 2).Replace("\"\"", "\"");
-
-        return value;
     }
 }
 

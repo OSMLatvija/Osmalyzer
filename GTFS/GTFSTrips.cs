@@ -15,45 +15,39 @@ public class GTFSTrips
     {
         _trips = new Dictionary<string, GTFSTrip>(StringComparer.OrdinalIgnoreCase);
 
-        string[] lines = File.ReadAllLines(dataFileName);
+        using GTFSCsvReader csv = new GTFSCsvReader(dataFileName);
 
-        if (lines.Length < 2)
+        if (csv.Headers.Count == 0)
             return;
 
-        string header = lines[0];
-        string[] headers = header.Split(',').Select(s => s.Trim()).ToArray();
-
-        int routeIdIndex = headers.IndexOf("route_id");
-        int serviceIdIndex = headers.IndexOf("service_id");
-        int tripIdIndex = headers.IndexOf("trip_id");
-        int shapeIdIndex = headers.IndexOf("shape_id");
+        int routeIdIndex = csv.IndexOf("route_id");
+        int serviceIdIndex = csv.IndexOf("service_id");
+        int tripIdIndex = csv.IndexOf("trip_id");
+        int shapeIdIndex = csv.IndexOf("shape_id");
 
         if (routeIdIndex == -1) throw new Exception($"Missing required column 'route_id' in {dataFileName}");
         if (serviceIdIndex == -1) throw new Exception($"Missing required column 'service_id' in {dataFileName}");
         if (tripIdIndex == -1) throw new Exception($"Missing required column 'trip_id' in {dataFileName}");
 
-        for (int i = 1; i < lines.Length; i++)
+        while (csv.Read())
         {
-            string line = lines[i];
-            List<string> segments = line.Split(',').Select(s => s.Trim()).ToList();
-
-            if (segments.Count <= routeIdIndex || segments.Count <= serviceIdIndex || segments.Count <= tripIdIndex)
+            if (csv.FieldCount <= routeIdIndex || csv.FieldCount <= serviceIdIndex || csv.FieldCount <= tripIdIndex)
                 continue;
 
             // route_id,service_id,trip_id,trip_headsign,direction_id,block_id,shape_id,wheelchair_accessible
             // riga_bus_9,23274,1279,"Abrenes iela",1,169766,riga_bus_9_b-a,
 
-            string tripId = segments[tripIdIndex];
-            string routeId = segments[routeIdIndex];
-            string serviceId = segments[serviceIdIndex];
+            string tripId = csv.GetString(tripIdIndex);
+            string routeId = csv.GetString(routeIdIndex);
+            string serviceId = csv.GetString(serviceIdIndex);
 
             GTFSRoute route = routes.GetRoute(routeId);
 
             GTFSService? service = services.GetService(serviceId);
 
             GTFSShape? shape = null;
-            if (shapeIdIndex != -1 && shapeIdIndex < segments.Count)
-                shape = shapes?.GetShape(segments[shapeIdIndex]);
+            if (shapeIdIndex != -1 && shapeIdIndex < csv.FieldCount)
+                shape = shapes?.GetShape(csv.GetString(shapeIdIndex));
 
             GTFSTrip trip = new GTFSTrip(tripId, route, service, shape);
             _trips.TryAdd(trip.Id, trip);

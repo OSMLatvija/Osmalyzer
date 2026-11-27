@@ -3,6 +3,7 @@
 namespace Osmalyzer;
 
 [UsedImplicitly]
+[DisabledData("Temporarily: CSP is moving its servers, stat.gov.lv and its API are down from 2026-11-25 to 2026-11-30")] // TODO: remove this after 2026-11-30
 public class CspPopulationAnalysisData : AnalysisData, IUndatedAnalysisData
 {
     public override string Name => "CSP Population Statistics";

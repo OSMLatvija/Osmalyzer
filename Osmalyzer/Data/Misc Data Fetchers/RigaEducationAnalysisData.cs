@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using CsvHelper;
 
 namespace Osmalyzer;
 
@@ -67,23 +68,30 @@ public class RigaEducationAnalysisData : AnalysisData, IUndatedAnalysisData
         // 12: type
         // ...
 
-        string source = File.ReadAllText(fileName);
+        using StreamReader reader = new StreamReader(fileName);
+        using CsvReader csv = CsvReader.Create(
+            reader,
+            new CsvReaderOptions
+            {
+                HasHeader = false,
+                Separator = ';',
+                TrimWhitespace = false
+            }
+        );
 
-        List<string[]> records = CsvParser.ParseAll(source, ';');
-
-        foreach (string[] fields in records)
+        while (csv.Read())
         {
             // Valid rows start with a row number like "1." or "42."
-            if (fields.Length < 10 || !Regex.IsMatch(fields[0], @"^\d+\.$"))
+            if (csv.FieldCount < 10 || !Regex.IsMatch(csv.GetString(0), @"^\d+\.$"))
                 continue;
 
-            string name = fields[1].Trim();
+            string name = csv.GetString(1).Trim();
 
             if (string.IsNullOrEmpty(name))
                 continue;
 
-            string address = fields[6].Trim(); // legal address
-            string coordString = fields[7].Trim(); // legal address coords
+            string address = csv.GetString(6).Trim(); // legal address
+            string coordString = csv.GetString(7).Trim(); // legal address coords
 
             OsmCoord coord = ParseCoordPair(coordString);
 

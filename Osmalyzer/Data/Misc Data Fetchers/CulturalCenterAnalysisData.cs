@@ -1,5 +1,5 @@
-﻿
-using System.Globalization;
+﻿using System.Globalization;
+using CsvHelper;
 
 namespace Osmalyzer;
 
@@ -37,20 +37,29 @@ public class CulturalCenterAnalysisData : AnalysisData, IUndatedAnalysisData
         if (!File.Exists(dataFileName))
             throw new Exception("Expected cultural center data file not found: " + dataFileName);
 
-        string source = File.ReadAllText(dataFileName, Encoding.UTF8);
+        using StreamReader reader = new StreamReader(dataFileName, Encoding.UTF8);
+        using CsvReader csv = CsvReader.Create(
+            reader,
+            new CsvReaderOptions
+            {
+                HasHeader = true,
+                Separator = ',',
+                TrimWhitespace = false
+            }
+        );
 
-        List<string[]> records = CsvParser.ParseAll(source, ',');
+        csv.ReadHeader();
 
-        if (records.Count == 0)
+        if (csv.Headers.Count == 0)
             throw new Exception("No records found in cultural center CSV.");
 
         // Validate header
         // Fields: _id,Objekta nosaukums,ISIL kods,Adrese,LAT,LON,LKS-92 X,LKS-92 Y,
         //         Vadītājs/ direktors,Juridiskais statuss,Dibināšanas gads,Sākums,Misija,
         //         Darbība,Bezmaksas Wi-Fi,...,Darbojās 2022.gadā,...
-        string[] header = records[0];
+        IReadOnlyList<string> header = csv.Headers;
 
-        if (header.Length < 6 ||
+        if (header.Count < 6 ||
             header[0] != "_id" ||
             header[1] != "Objekta nosaukums" ||
             header[3] != "Adrese" ||
@@ -61,27 +70,25 @@ public class CulturalCenterAnalysisData : AnalysisData, IUndatedAnalysisData
                 "First fields: " + string.Join(", ", header.Take(6).Select(h => "`" + h + "`"))
             );
 
-        for (int i = 1; i < records.Count; i++)
+        while (csv.Read())
         {
-            string[] fields = records[i];
-
-            if (fields.Length < 6)
+            if (csv.FieldCount < 6)
                 continue;
 
-            string name = fields[1].Trim();
-            
+            string name = csv.GetString(1).Trim();
+
             name = name.Replace("  ", " ");
             name = name.Replace('“', '"').Replace('”', '"');
 
             if (string.IsNullOrEmpty(name))
                 continue;
 
-            string address = fields[3].Trim();
+            string address = csv.GetString(3).Trim();
 
-            if (!double.TryParse(fields[4], NumberStyles.Float, CultureInfo.InvariantCulture, out double lat) ||
-                !double.TryParse(fields[5], NumberStyles.Float, CultureInfo.InvariantCulture, out double lon) ||
+            if (!double.TryParse(csv.GetString(4), NumberStyles.Float, CultureInfo.InvariantCulture, out double lat) ||
+                !double.TryParse(csv.GetString(5), NumberStyles.Float, CultureInfo.InvariantCulture, out double lon) ||
                 lat == 0 || lon == 0)
-                throw new Exception("Cultural center `" + name + "` has no valid coordinates on row " + i + ".");
+                throw new Exception("Cultural center `" + name + "` has no valid coordinates on row " + csv.RowNumber + ".");
 
             OsmCoord coord = new OsmCoord(lat, lon);
 

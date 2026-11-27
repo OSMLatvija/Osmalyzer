@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using CsvHelper;
 
 namespace Osmalyzer;
 
@@ -37,35 +38,36 @@ public class AtvkAnalysisData : AnalysisData, IUndatedAnalysisData
 
         string dataFileName = Path.Combine(CacheBasePath, DataFileIdentifier + @".csv");
 
-        string[] lines = File.ReadAllLines(dataFileName, Encoding.UTF8);
+        using StreamReader reader = new StreamReader(dataFileName, Encoding.UTF8);
+        using CsvReader csv = CsvReader.Create(
+            reader,
+            new CsvReaderOptions
+            {
+                HasHeader = true,
+                Separator = ',',
+                TrimWhitespace = false
+            }
+        );
 
         // First pass: Parse all entries
-        for (int i = 1; i < lines.Length; i++) // Skip header line
+        while (csv.Read())
         {
-            string line = lines[i];
-
-            if (string.IsNullOrWhiteSpace(line))
-                continue;
-
-            // Parse CSV line (handling quoted fields properly)
             // Fields: Level,Code,Code_version,Name,Code_parent,Validity_period_begin,Validity_period_end,Predecessors,Successors
-            string[] fields = CsvParser.ParseLine(line, ',');
-
-            if (fields.Length < 9)
-                throw new Exception($"Expected at least 9 fields in CSV line, got {fields.Length}: {line}");
+            if (csv.FieldCount < 9)
+                throw new Exception($"Expected at least 9 fields in CSV line, got {csv.FieldCount}: {Encoding.UTF8.GetString(csv.RawRecord)}");
 
             // Parse fields
-            string level = fields[0];
-            string code = fields[1];
-            // int codeVersion = int.Parse(fields[2]); // we don't need code version
-            string name = fields[3];
-            string? codeParent = string.IsNullOrWhiteSpace(fields[4]) ? null : fields[4];
-            
-            DateTime validityBegin = DateTime.Parse(fields[5], CultureInfo.InvariantCulture);
-            
+            string level = csv.GetString(0);
+            string code = csv.GetString(1);
+            // int codeVersion = int.Parse(csv.GetString(2)); // we don't need code version
+            string name = csv.GetString(3);
+            string? codeParent = string.IsNullOrWhiteSpace(csv.GetString(4)) ? null : csv.GetString(4);
+
+            DateTime validityBegin = DateTime.Parse(csv.GetString(5), CultureInfo.InvariantCulture);
+
             DateTime? validityEnd = null;
-            if (!string.IsNullOrWhiteSpace(fields[6]))
-                validityEnd = DateTime.Parse(fields[6], CultureInfo.InvariantCulture);
+            if (!string.IsNullOrWhiteSpace(csv.GetString(6)))
+                validityEnd = DateTime.Parse(csv.GetString(6), CultureInfo.InvariantCulture);
 
             // We ignore predecessors (field[7]) and successors (field[8])
 

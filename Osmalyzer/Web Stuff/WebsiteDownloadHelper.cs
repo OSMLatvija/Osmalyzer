@@ -40,9 +40,9 @@ public static class WebsiteDownloadHelper
         if (!BrowsingEnabled)
             throw new Exception("Web browsing should only be performed in Download()");
 
-        HttpClient client = GetHttpClientInstance(headers);
-       
-        HttpResponseMessage response = client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
+        HttpClient client = GetHttpClientInstance();
+
+        HttpResponseMessage response = client.SendAsync(CreateGetRequest(url), HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
         // Follow one redirect, i.e. Geobarik https://blog.geofabrik.de/index.php/2025/07/24/download-geofabrik-de-to-use-http-redirects-for-latest-files/
         if ((int)response.StatusCode >= 300 && (int)response.StatusCode < 400)
         {
@@ -50,12 +50,25 @@ public static class WebsiteDownloadHelper
                 ? response.Headers.Location.ToString()
                 : new Uri(new Uri(url), response.Headers.Location!).ToString();
             response.Dispose();
-            response = client.GetAsync(redirectUrl, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
+            response = client.SendAsync(CreateGetRequest(redirectUrl), HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
         }
         response.EnsureSuccessStatusCode();
         using Stream stream = response.Content.ReadAsStreamAsync().GetAwaiter().GetResult();
         using FileStream fileStream = new FileStream(fileName, FileMode.Create, FileAccess.Write, FileShare.None);
         stream.CopyTo(fileStream);
+
+
+        // Headers go on each request, as the client is shared by every download
+        HttpRequestMessage CreateGetRequest(string requestUrl)
+        {
+            HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Get, requestUrl);
+
+            if (headers != null)
+                foreach ((string key, string value) in headers)
+                    request.Headers.Add(key, value);
+
+            return request;
+        }
     }
 
     public static void DownloadPostJson(string url, (string, string)[] postFields, string fileName)
@@ -64,13 +77,13 @@ public static class WebsiteDownloadHelper
             throw new Exception("Web browsing should only be performed in Download()");
 
         HttpClient client = GetHttpClientInstance();
-        
-        client.DefaultRequestHeaders.Add("Accept", "application/json"); // todo: dehardcode
 
         FormUrlEncodedContent content = new FormUrlEncodedContent(postFields.Select(f => new KeyValuePair<string, string>(f.Item1, f.Item2)));
 
         Uri uri = new Uri(url, UriKind.Absolute);
-        HttpResponseMessage response = client.PostAsync(uri, content).Result;
+        HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = content };
+        request.Headers.Add("Accept", "application/json"); // todo: dehardcode
+        HttpResponseMessage response = client.SendAsync(request).Result;
 
         if (!response.IsSuccessStatusCode)
             throw new HttpRequestException();
@@ -112,13 +125,13 @@ public static class WebsiteDownloadHelper
             throw new Exception("Web browsing should only be performed in Download()");
 
         HttpClient client = GetHttpClientInstance();
-        
-        client.DefaultRequestHeaders.Add("Accept", "application/json"); // todo: dehardcode
 
         FormUrlEncodedContent content = new FormUrlEncodedContent(postFields.Select(f => new KeyValuePair<string, string>(f.Item1, f.Item2)));
 
         Uri uri = new Uri(url, UriKind.Absolute);
-        HttpResponseMessage response = client.PostAsJsonAsync(uri, content).Result;
+        HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = JsonContent.Create(content) };
+        request.Headers.Add("Accept", "application/json"); // todo: dehardcode
+        HttpResponseMessage response = client.SendAsync(request).Result;
 
         if (!response.IsSuccessStatusCode)
             throw new HttpRequestException();
@@ -161,7 +174,7 @@ public static class WebsiteDownloadHelper
     
     
     [MustUseReturnValue]
-    private static HttpClient GetHttpClientInstance(Dictionary<string, string>? headers = null)
+    private static HttpClient GetHttpClientInstance()
     {
         if (_httpClientInstance != null)
             return _httpClientInstance;
@@ -176,10 +189,6 @@ public static class WebsiteDownloadHelper
         _httpClientInstance.DefaultRequestHeaders.Clear();
 
         _httpClientInstance.DefaultRequestHeaders.Add("User-Agent", "Osmalyzer/1.0 (+https://github.com/OSMLatvija/Osmalyzer)");
-        
-        if (headers != null)
-            foreach ((string key, string value) in headers)
-                _httpClientInstance.DefaultRequestHeaders.Add(key, value);
 
         return _httpClientInstance;
     }

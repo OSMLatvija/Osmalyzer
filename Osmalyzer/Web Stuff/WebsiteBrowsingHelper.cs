@@ -355,7 +355,15 @@ public static class WebsiteBrowsingHelper
         // Written last, so an interrupted copy is redone next time
         File.WriteAllText(versionFile, localChromeVersion);
 
-        Directory.Delete(cacheFolder, true);
+        try
+        {
+            Directory.Delete(cacheFolder, true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A Chrome still running from the cache (left by a crashed run) locks it; the next version's download clears it instead
+            Console.WriteLine("Couldn't delete Selenium Manager's cache " + cacheFolder + ": " + exception.Message);
+        }
 
         return chromeFolder;
 

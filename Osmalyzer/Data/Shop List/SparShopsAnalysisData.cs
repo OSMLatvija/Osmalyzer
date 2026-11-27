@@ -24,7 +24,7 @@ public class SparShopsAnalysisData : ShopListAnalysisData
     protected override void Download()
     {
         WebsiteDownloadHelper.Download(
-            "https://spar.lv/wp-admin/admin-ajax.php?action=asl_load_stores&nonce=a995d933db&load_all=1&layout=1", 
+            "https://spar.lv/wp-admin/admin-ajax.php?action=asl_load_stores&load_all=1&layout=1", // the store locator's nonce isn't checked
             DataFileName
         );
     }

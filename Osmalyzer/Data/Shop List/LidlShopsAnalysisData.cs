@@ -1,114 +1,126 @@
-﻿namespace Osmalyzer;
+﻿using Newtonsoft.Json.Linq;
+
+namespace Osmalyzer;
 
 [UsedImplicitly]
 public class LidlShopsAnalysisData : ShopListAnalysisData
 {
     public override string Name => "Lidl Shops";
 
-    public override string ReportWebLink => @"https://klientu-serviss.lidl.lv/SelfServiceLV/s/article/Kurās-pilsētās-7-oktobrī-tiks-atvērti-Lidl-veikali";
-    //@"https://klientu-serviss.lidl.lv/SelfServiceLV/s/article/Kur%C4%81s-pils%C4%93t%C4%81s-7-oktobr%C4%AB-tiks-atv%C4%93rti-Lidl-veikali";
+    public override string ReportWebLink => storeFinderUrl;
 
     public override bool NeedsPreparation => true;
 
     protected override string DataFileIdentifier => "shops-lidl";
 
     public override IEnumerable<ShopData> Shops => _shops;
-    
+
 
     private List<ShopData> _shops = null!; // only null until prepared
 
-    
-    private const string mainEntryMatchPattern = @"href=""(https://(?:goo\.gl/maps|maps\.app\.goo\.gl)/[^""]+)";
+
+    private const string storeFinderUrl = @"https://www.lidl.lv/s/lv-LV/veikala-mekletajs/";
+
+    private string DataFolder => Path.Combine(CacheBasePath, DataFileIdentifier);
 
 
     protected override void Download()
     {
-        // Main page
-        
-        string data = WebsiteBrowsingHelper.Read(
-            ReportWebLink, 
-            true,
-            null,
-            new WaitForTime(5000) // loads JS garbage first that loads the rest of the page. No good way to identify when load finished
-        );
+        // The store finder is a Nuxt site: each page's data is at "<page>_payload.json?_b=<build id>",
+        // the build id changing with every deploy of the site
 
-        //File.WriteAllText(Path.Combine(CacheBasePath, DataFileIdentifier + @".html"), data);
-        // Don't need it in Prepare at this time since we store the entry matches 
-        
-        // Urls/redirects from the main page's list
-        
-        MatchCollection matches = Regex.Matches(data, mainEntryMatchPattern);
+        string finderPage = WebsiteBrowsingHelper.Read(storeFinderUrl, true);
 
-        if (matches.Count == 0)
-            throw new Exception("Did not find items on webpage");
-        
-        List<string> urls = new List<string>();
-        
-        foreach (Match match in matches)
+        Match buildMatch = Regex.Match(finderPage, @"_payload\.json\?_b=([^""&]+)");
+        if (!buildMatch.Success)
+            throw new Exception("Did not find the store finder's build id");
+
+        string buildId = buildMatch.Groups[1].Value;
+
+        // The finder lists the cities, linking to a city page with its stores or, for a city with one store, to that store's page
+
+        JArray finderPayload = JArray.Parse(ReadPayload(storeFinderUrl));
+
+        List<string> pageUrls = finderPayload
+                                .OfType<JObject>()
+                                .Where(o => o.ContainsKey("numberOfStores") && o.ContainsKey("url"))
+                                .Select(o => @"https://www.lidl.lv" + finderPayload[o["url"]!.Value<int>()].Value<string>())
+                                .ToList();
+
+        if (pageUrls.Count == 0)
+            throw new Exception("Did not find any cities in the store finder");
+
+        // Files are numbered, so a shorter list would leave old ones behind
+        if (Directory.Exists(DataFolder))
+            Directory.Delete(DataFolder, true);
+
+        Directory.CreateDirectory(DataFolder);
+
+        for (int i = 0; i < pageUrls.Count; i++)
+            File.WriteAllText(Path.Combine(DataFolder, (i + 1) + ".json"), ReadPayload(pageUrls[i]));
+
+        return;
+
+
+        string ReadPayload(string pageUrl)
         {
-            string? url = WebsiteDownloadHelper.GetRedirectUrl(match.Groups[1].Value);
-            if (url == null)
-                throw new Exception("Could not get redirect URL");
+            string page = WebsiteBrowsingHelper.Read(pageUrl + "_payload.json?_b=" + buildId, true);
 
-            string matchSanitized = 
-                match.ToString()
-                     .Replace("\r\n","").Replace("\r","").Replace("\n","")
-                     .Replace('\t',' '); // because of course it has tabs in it...
-            
-            urls.Add(matchSanitized + "\t" + url); // so we can match back in Prepare()
+            // Due to headless browsing, it's wrapped in boilerplate HTML that we need to strip
+            return WebsiteBrowsingHelper.TryUnwrapJsonFromBoilerplateHtml(page);
         }
-        
-        File.WriteAllLines(Path.Combine(CacheBasePath, DataFileIdentifier + @"-redirect-urls.tsv"), urls);
     }
 
     protected override void DoPrepare()
     {
-        string[] urls = File.ReadAllLines(Path.Combine(CacheBasePath, DataFileIdentifier + @"-redirect-urls.tsv"));
-
-        // <a target="_blank" href="https://goo.gl/maps/6acQANjGsGkFyqFD9">Anniņmuižas bulvārī 77</a>
-        // might send us to 
-        // https://www.google.com/maps/place/Lidl/@56.958092,23.940872,13z/data=!4m6!3m5!1s0x46eedb4812a3af97:0x4c3d59df18764c37!8m2!3d56.9580948!4d24.0109101!15sCgpMaWRsIHLEq2dhIgOIAQFaDCIKbGlkbCByxKtnYZIBFGRpc2NvdW50X3N1cGVybWFya2V0?shorturl=1
-
         _shops = new List<ShopData>();
-        
-        foreach (string url in urls)
+
+        HashSet<string> seenStores = [ ];
+
+        foreach (string file in Directory.GetFiles(DataFolder, "*.json"))
         {
-            if (url == "") 
-                continue; // last newline
-            
-            string[] split = url.Split('\t');
-            
-            string mainMatchResult = split[0];
-            Match mainMatch = Regex.Match(mainMatchResult, mainEntryMatchPattern);
-            
-            string redirectUrl = split[1];
-            Match redirectUrlMatch = Regex.Match(redirectUrl, @"!3d(\d+\.\d+)!4d(\d+\.\d+)");
-            
-            OsmCoord coord = new OsmCoord(
-                double.Parse(redirectUrlMatch.Groups[1].Value),
-                double.Parse(redirectUrlMatch.Groups[2].Value)
-            );
+            // A payload is one array where values are indices of other items in it, e.g.
+            // {"objectNumber":229,"objectType":230,"storeName":231,"address":232,"status":239,...} with 229 = "LV00100", 230 = "STORE", 231 = "Rīga Anniņmuižas",
+            // 232 = {"streetName":233,"streetNumber":234,"city":235,"zip":236,"state":198,"longitude":237,"latitude":238}
+            JArray payload = JArray.Parse(File.ReadAllText(file));
 
-            string address = mainMatch.Groups[2].Value.Trim();
-            
-            // One of the entries is like this "Ganību ielā 182<br lwc-4nfn2rc40ch="">   Ezermalas ielā 3a"
-            address = Regex.Replace(address, @"<[^>]+>", "; "); // remove any html garbage inside
-            address = Regex.Replace(address, @"\s{2,}", " "); // leave just 1 space
-            
-            // Remove declensions from address
-            address = address
-                      .Replace("ielā", "iela")
-                      .Replace("bulvārī", "bulvāris")
-                      .Replace("gatvē", "gatve")
-                      .Replace("prospektā", "prospekts");
-            
-            ShopData sd = new ShopData(
-                "Lidl", 
-                address, 
-                coord
-            );
+            foreach (JObject store in payload.OfType<JObject>())
+            {
+                if (!store.ContainsKey("objectNumber") || !store.ContainsKey("objectType") || !store.ContainsKey("address"))
+                    continue;
 
-            _shops.Add(sd);
+                string objectNumber = Item(store["objectNumber"]!).Value<string>()!;
+
+                if (!seenStores.Add(objectNumber))
+                    continue; // city pages also list nearby stores, so the same store comes up on several pages
+
+                if (Item(store["objectType"]!).Value<string>() != "STORE")
+                    continue;
+
+                JToken address = Item(store["address"]!);
+
+                string street = Item(address["streetName"]!).Value<string>()!;
+                string number = Item(address["streetNumber"]!).Value<string>()!;
+                string city = Item(address["city"]!).Value<string>()!;
+                double lat = Item(address["latitude"]!).Value<double>();
+                double lon = Item(address["longitude"]!).Value<double>();
+
+                _shops.Add(
+                    new ShopData(
+                        "Lidl",
+                        street + " " + number + ", " + city,
+                        new OsmCoord(lat, lon)
+                    )
+                );
+            }
+
+            continue;
+
+
+            JToken Item(JToken index) => payload[index.Value<int>()];
         }
+
+        if (_shops.Count == 0)
+            throw new Exception("Did not find any stores in the store finder's data");
     }
 }

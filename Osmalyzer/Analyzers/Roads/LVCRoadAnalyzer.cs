@@ -5,17 +5,21 @@ public class LVCRoadAnalyzer : Analyzer
 {
     public override string Name => "LVC Roads";
 
-    public override string Description => "This report checks LVC route roads for issues.";
+    public override string Description => "This report checks LVC route roads for issues. The road codes come from LVC's road register, and the shared segments from the road law.";
 
     public override AnalyzerGroup Group => AnalyzerGroup.Roads;
 
 
-    public override List<Type> GetRequiredDataTypes() => [ typeof(LatviaOsmAnalysisData), typeof(RoadLawAnalysisData) ];
+    public override List<Type> GetRequiredDataTypes() => [ typeof(LatviaOsmAnalysisData), typeof(LvcRoadsAnalysisData), typeof(RoadLawAnalysisData) ];
 
 
     public override void Run(IReadOnlyList<AnalysisData> datas, Report report)
     {
-        // Get law road data
+        // Get register road data
+
+        List<LvcRoad> registerRoads = datas.OfType<LvcRoadsAnalysisData>().First().Roads;
+
+        // Get law road data, which has the shared segments the register doesn't
 
         RoadLawAnalysisData roadLawData = datas.OfType<RoadLawAnalysisData>().First();
 
@@ -66,55 +70,55 @@ public class LVCRoadAnalyzer : Analyzer
             
         OsmGroups roadsByRef = recognizedReffedRoads.GroupByValues("ref", true);
 
-        // Road on map but not in law
+        // Road on map but not in register
 
         report.AddGroup(
-            ReportGroup.MappedRoadsNotFoundInLaw, 
-            "Roads on the map, but not in the law", 
-            "There shouldn't be any roads with LVC route codes on the map if they aren't in the law. It is possible the law hasn't yet been updated for newly-assigned codes.", 
-            "All roads on the map are present in the law."
+            ReportGroup.MappedRoadsNotFoundInRegister,
+            "Roads on the map, but not in the register",
+            "There shouldn't be any roads with LVC route codes on the map if they aren't in LVC's road register.",
+            "All roads on the map are present in the register."
         );
 
         foreach (OsmGroup osmGroup in roadsByRef.groups)
         {
-            bool foundInLaw = roadLaw.roads.Any(r => r.Code == osmGroup.Value);
+            bool foundInRegister = registerRoads.Any(r => r.Code == osmGroup.Value);
 
-            if (!foundInLaw)
+            if (!foundInRegister)
             {
                 report.AddEntry(
-                    ReportGroup.MappedRoadsNotFoundInLaw,
+                    ReportGroup.MappedRoadsNotFoundInRegister,
                     new IssueReportEntry(
-                        "The OSM road `" + osmGroup.Value + "` is on the map, but not in the law" + 
+                        "The OSM road `" + osmGroup.Value + "` is on the map, but not in the register" +
                         " - " + ReportEntryFormattingHelper.ListElements(osmGroup.Elements)
                     )
                 );
             }
         }
 
-        // Road in law but not on map
+        // Road in register but not on map
 
-        List<string> lawedRoadsNotFoundOnMap = [ ];
+        List<string> registeredRoadsNotFoundOnMap = [ ];
 
-        foreach (Road road in roadLaw.roads.OfType<Road>())
+        foreach (LvcRoad road in registerRoads)
         {
             bool foundInOsm = roadsByRef.groups.Any(g => g.Value == road.Code);
 
             if (!foundInOsm)
-                lawedRoadsNotFoundOnMap.Add(road.Code);
+                registeredRoadsNotFoundOnMap.Add(road.Code);
         }
 
-        report.AddGroup(ReportGroup.LawedRoadsNotFoundOnMap, "Roads in the law, but not on the map", null, "All roads in the law are present on the map.");
+        report.AddGroup(ReportGroup.RegisteredRoadsNotFoundOnMap, "Roads in the register, but not on the map", null, "All roads in the register are present on the map.");
 
-        if (lawedRoadsNotFoundOnMap.Count > 0)
+        if (registeredRoadsNotFoundOnMap.Count > 0)
         {
             // TODO: INDIVIDUAL
-                
+
             report.AddEntry(
-                ReportGroup.LawedRoadsNotFoundOnMap,
+                ReportGroup.RegisteredRoadsNotFoundOnMap,
                 new IssueReportEntry(
-                    (lawedRoadsNotFoundOnMap.Count > 1 ? "Roads" : "Road") + " " +
-                    string.Join(", ", lawedRoadsNotFoundOnMap) +
-                    " " + (lawedRoadsNotFoundOnMap.Count > 1 ? "are" : "is") + " in the law, but not on the map."
+                    (registeredRoadsNotFoundOnMap.Count > 1 ? "Roads" : "Road") + " " +
+                    string.Join(", ", registeredRoadsNotFoundOnMap) +
+                    " " + (registeredRoadsNotFoundOnMap.Count > 1 ? "are" : "is") + " in the register, but not on the map."
                 )
             );
         }
@@ -444,8 +448,8 @@ public class LVCRoadAnalyzer : Analyzer
 
     private enum ReportGroup
     {
-        MappedRoadsNotFoundInLaw,
-        LawedRoadsNotFoundOnMap,
+        MappedRoadsNotFoundInRegister,
+        RegisteredRoadsNotFoundOnMap,
         UnsharedSegments,
         SharedRefsNotInLaw,
         MissingRelations,

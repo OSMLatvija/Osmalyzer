@@ -9,5 +9,5 @@ public class LatviaOsmAnalysisData : OsmAnalysisData
 
     protected override string DownloadUrlSubpage => "europe/latvia/index.html";
     
-    protected override string DownloadUrlFile => "europe/latvia-latest.osm.pbf";
+    protected override string DownloadUrlFile => "europe/latvia/latvia-latest.osm.pbf";
 }

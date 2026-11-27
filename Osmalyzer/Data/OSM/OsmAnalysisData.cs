@@ -5,9 +5,12 @@ namespace Osmalyzer;
 [UsedImplicitly]
 public abstract class OsmAnalysisData : AnalysisData, IDatedAnalysisData
 {
+    public const string GeofabrikBaseUrl = "https://download.geofabrik.de";
+    
+    
     public override string Name => "OSM (" + CountryName + ")";
 
-    public override string ReportWebLink => @"https://download.geofabrik.de/" + DownloadUrlSubpage;
+    public override string ReportWebLink => GeofabrikBaseUrl + "/" + DownloadUrlSubpage;
 
     public override bool NeedsPreparation => true;
 
@@ -27,11 +30,11 @@ public abstract class OsmAnalysisData : AnalysisData, IDatedAnalysisData
 
     public DateTime? RetrieveDataDate()
     {
-        string result = WebsiteDownloadHelper.Read("https://download.geofabrik.de/" + DownloadUrlSubpage, true);
+        string result = WebsiteDownloadHelper.Read(GeofabrikBaseUrl + "/" + DownloadUrlSubpage, true);
                 
         Match match = Regex.Match(result, @"contains all OSM data up to ([^\.]+)\.");
         if (!match.Success)
-            throw new Exception("Could not find data date in Geofabrik download page for " + DownloadUrlSubpage);
+            throw new Exception("Could not find data date in Geofabrik download page for " + GeofabrikBaseUrl + "/" + DownloadUrlSubpage);
         
         string newestDateString = match.Groups[1].ToString(); // will be something like "2023-06-12T20:21:53Z"
             
@@ -41,7 +44,7 @@ public abstract class OsmAnalysisData : AnalysisData, IDatedAnalysisData
     protected override void Download()
     {
         WebsiteDownloadHelper.Download(
-            "https://download.geofabrik.de/" + DownloadUrlFile, 
+            GeofabrikBaseUrl + "/" + DownloadUrlFile, 
             Path.Combine(CacheBasePath, DataFileIdentifier + @".osm.pbf")
         );
     }

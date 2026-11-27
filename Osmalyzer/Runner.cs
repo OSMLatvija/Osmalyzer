@@ -20,7 +20,7 @@ public static class Runner
 #else
         List<Analyzer> analyzers =
         [
-            //new RigasSatiksmeRouteAnalyzer(),
+            new RigasSatiksmeRouteAnalyzer(),
             //new LiepajasTransportsRouteAnalyzer(),
             //new RezeknesSatiksmeRouteAnalyzer(),
             //new JurmalasSatiksmeRouteAnalyzer(),
@@ -73,7 +73,7 @@ public static class Runner
             // new SEBLocationAnalyzer(),
             // new CitadeleLocationAnalyzer(),
             // new LuminorLocationAnalyzer(),
-            new CourthouseAnalyzer(),
+            // new CourthouseAnalyzer(),
             // new NonDefiningTaggingAnalyzer(),
             // new BridgeAndWaterConnectionAnalyzer(),
             // new TerminatingWaysAnalyzer(),

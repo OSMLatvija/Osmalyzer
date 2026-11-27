@@ -1,8 +1,6 @@
 ﻿using System.Globalization;
 using System.Reflection;
 using CsvHelper;
-using CsvHelper.Configuration;
-using CsvHelper.Configuration.Attributes;
 
 namespace Osmalyzer;
 
@@ -123,26 +121,25 @@ public class VdbAnalysisData : AnalysisData, IUndatedAnalysisData
         Encoding encoding = Encoding.GetEncoding(1257); // apparently it's encoded in Windows-1257 for Baltic languages, because it's 1996 apparently 
 
         using StreamReader reader = new StreamReader(csvFilePath, encoding);
-        CsvConfiguration config = new CsvConfiguration(CultureInfo.InvariantCulture)
+        CsvReaderOptions options = new CsvReaderOptions
         {
-            HasHeaderRecord = true, // first row is (known) header
-            Delimiter = ";", // it's semicolon-separated
-            TrimOptions = TrimOptions.Trim,
-            LineBreakInQuotedFieldIsBadData = false // it's found a lot in comments / KOMENTARI
+            HasHeader = true, // first row is (known) header
+            Separator = ';', // it's semicolon-separated
+            TrimWhitespace = true,
+            AllowLineBreaksInQuotes = true // it's found a lot in comments / KOMENTARI
         };
-        using CsvReader csv = new CsvReader(reader, config);
-        
+        using CsvReader csv = CsvReader.Create(reader, options);
+
         // Verify header
 
-        if (!csv.Read()) throw new Exception("Could not read VDB CSV file.");
-        if (!csv.ReadHeader()) throw new Exception("Could not read VDB CSV header.");
+        csv.ReadHeader();
 
-        if (csv.HeaderRecord!.Length != FieldNames.Length)
-            throw new Exception($"Expected {FieldNames.Length} fields in VDB CSV header, got {csv.HeaderRecord.Length}");
-        
+        if (csv.Headers.Count != FieldNames.Length)
+            throw new Exception($"Expected {FieldNames.Length} fields in VDB CSV header, got {csv.Headers.Count}");
+
         for (int i = 0; i < FieldNames.Length; i++)
-            if (csv.HeaderRecord[i] != FieldNames[i])
-                throw new Exception($"VDB CSV header field mismatch at index {i}: expected '{FieldNames[i]}', got '{csv.HeaderRecord[i]}'");
+            if (csv.Headers[i] != FieldNames[i])
+                throw new Exception($"VDB CSV header field mismatch at index {i}: expected '{FieldNames[i]}', got '{csv.Headers[i]}'");
 
         Entries = [ ];
         RawEntries = [ ];
@@ -161,8 +158,8 @@ public class VdbAnalysisData : AnalysisData, IUndatedAnalysisData
         
         while (csv.Read())
         {
-            if (csv.ColumnCount != FieldNames.Length)
-                throw new Exception($"Expected {FieldNames.Length} fields in VDB CSV data row, got {csv.ColumnCount} (record {csv.CurrentIndex})");
+            if (csv.FieldCount != FieldNames.Length)
+                throw new Exception($"Expected {FieldNames.Length} fields in VDB CSV data row, got {csv.FieldCount} (record {csv.RowNumber})");
 
             // Get full raw record
 
@@ -171,7 +168,7 @@ public class VdbAnalysisData : AnalysisData, IUndatedAnalysisData
             // Validate fields
 
             if (rawEntry.ObjectId == null)
-                throw new Exception("Missing OBJECTID in VDB CSV data (record " + csv.CurrentIndex + ")");
+                throw new Exception("Missing OBJECTID in VDB CSV data (record " + csv.RowNumber + ")");
 
             if (!objectIds.Add(rawEntry.ObjectId))
                 throw new Exception("Duplicate OBJECTID found in VDB CSV data: " + rawEntry.ObjectId);
@@ -197,17 +194,11 @@ public class VdbAnalysisData : AnalysisData, IUndatedAnalysisData
         // Print dupes
         
         using StreamWriter debugWriter2 = new StreamWriter("vdb_broken_dupes.csv", false, Encoding.UTF8);
-        using CsvWriter debugCsv2 = new CsvWriter(debugWriter2, CultureInfo.InvariantCulture);
+        using CsvWriter debugCsv2 = CsvWriter.Create(debugWriter2);
         debugCsv2.WriteHeader<RawVdbEntry>();
-        debugCsv2.NextRecord();
         foreach (KeyValuePair<string, List<RawVdbEntry>> dupeList in duplicateCandidates.Where(kvp => kvp.Value.Count > 1))
-        {
             foreach (RawVdbEntry rawEntry in dupeList.Value)
-            {
                 debugCsv2.WriteRecord(rawEntry);
-                debugCsv2.NextRecord();
-            }
-        }
 #endif
         
         // De-duplicate known entries
@@ -293,7 +284,7 @@ public class VdbAnalysisData : AnalysisData, IUndatedAnalysisData
             OsmCoord coord = new OsmCoord(latitude, longitude);
             
             // All entries have main name specified and some have alt name
-            string name = rawEntry.MainName?.Trim() ?? throw new Exception("Missing PAMATNOSAUKUMS in VDB CSV data (record " + csv.CurrentIndex + ")");
+            string name = rawEntry.MainName?.Trim() ?? throw new Exception("Missing PAMATNOSAUKUMS in VDB CSV data (record " + csv.RowNumber + ")");
             string? secondName = rawEntry.SecondaryMainName?.Trim();
             string? officialName = rawEntry.OfficialName?.Trim();
             
@@ -309,13 +300,13 @@ public class VdbAnalysisData : AnalysisData, IUndatedAnalysisData
                 "nedarbojas"           => VdbEntryState.NotOperating,
                 "nezināms"             => VdbEntryState.Unknown,
                 "nosusināts/ nolaists" => VdbEntryState.Drained,
-                null                   => throw new Exception("Missing STAVOKLIS in VDB CSV data (record " + csv.CurrentIndex + ")"),
-                _                      => throw new Exception("Unknown STAVOKLIS value in VDB CSV data: " + rawEntry.State + " (record " + csv.CurrentIndex + ")")
+                null                   => throw new Exception("Missing STAVOKLIS in VDB CSV data (record " + csv.RowNumber + ")"),
+                _                      => throw new Exception("Unknown STAVOKLIS value in VDB CSV data: " + rawEntry.State + " (record " + csv.RowNumber + ")")
             };
             
             // All entries have parish and municipality specified
-            string location1 = rawEntry.Parish?.Trim() ?? throw new Exception("Missing PAGASTS in VDB CSV data (record " + csv.CurrentIndex + ")");
-            string location2 = rawEntry.Municipality?.Trim() ?? throw new Exception("Missing NOVADS in VDB CSV data (record " + csv.CurrentIndex + ")");
+            string location1 = rawEntry.Parish?.Trim() ?? throw new Exception("Missing PAGASTS in VDB CSV data (record " + csv.RowNumber + ")");
+            string location2 = rawEntry.Municipality?.Trim() ?? throw new Exception("Missing NOVADS in VDB CSV data (record " + csv.RowNumber + ")");
 
             List<VdbAltName> altNames = [ ];
             if (rawEntry.AllNames != null)
@@ -360,8 +351,8 @@ public class VdbAnalysisData : AnalysisData, IUndatedAnalysisData
             {
                 "Oficiāls"   => true,
                 "Neoficiāls" => false,
-                null         => throw new Exception("Missing OFICIALS in VDB CSV data (record " + csv.CurrentIndex + ")"),
-                _            => throw new Exception("Unknown OFICIALS value in VDB CSV data: " + rawEntry.Official + " (record " + csv.CurrentIndex + ")")
+                null         => throw new Exception("Missing OFICIALS in VDB CSV data (record " + csv.RowNumber + ")"),
+                _            => throw new Exception("Unknown OFICIALS value in VDB CSV data: " + rawEntry.Official + " (record " + csv.RowNumber + ")")
             };
             
             // Make entry
@@ -413,14 +404,9 @@ public class VdbAnalysisData : AnalysisData, IUndatedAnalysisData
 #if DEBUG
         // Resave properly formatted CSV for easier debugging
         using StreamWriter debugWriter = new StreamWriter("vdb_debug.csv", false, Encoding.UTF8);
-        using CsvWriter debugCsv = new CsvWriter(debugWriter, CultureInfo.InvariantCulture);
+        using CsvWriter debugCsv = CsvWriter.Create(debugWriter);
         debugCsv.WriteHeader<RawVdbEntry>();
-        debugCsv.NextRecord();
-        foreach (RawVdbEntry rawEntry in RawEntries)
-        {
-            debugCsv.WriteRecord(rawEntry);
-            debugCsv.NextRecord();
-        }
+        debugCsv.WriteRecords(RawEntries);
 #endif         
     }
 
@@ -852,42 +838,43 @@ public enum VdbEntryObjectType
 }
 
 
-public class RawVdbEntry
+[CsvRecord]
+public partial class RawVdbEntry
 {
-    [Index(0)] [UsedImplicitly] public string? EntryID { get; set; }
-    [Index(1)] [UsedImplicitly] public string? ObjectId { get; set; }
-    [Index(2)] [UsedImplicitly] public string? MainName { get; set; }
-    [Index(3)] [UsedImplicitly] public string? SecondaryMainName { get; set; } 
-    [Index(4)] [UsedImplicitly] public string? State { get; set; }
-    [Index(5)] [UsedImplicitly] public string? AtkCode { get; set; }
-    [Index(6)] [UsedImplicitly] public string? Parish { get; set; }
-    [Index(7)] [UsedImplicitly] public string? Municipality { get; set; }
-    [Index(8)] [UsedImplicitly] public string? Type { get; set; }
-    [Index(9)] [UsedImplicitly] public string? GeoLatitude { get; set; } 
-    [Index(10)] [UsedImplicitly] public string? GeoLongitude { get; set; }
-    [Index(11)] [UsedImplicitly] public string? OfficialName { get; set; }
-    [Index(12)] [UsedImplicitly] public string? OfficialSource { get; set; }
-    [Index(13)] [UsedImplicitly] public string? NameId { get; set; }
-    [Index(14)] [UsedImplicitly] public string? Name { get; set; }
-    [Index(15)] [UsedImplicitly] public string? Pronunciation { get; set; }
-    [Index(16)] [UsedImplicitly] public string? IsMain { get; set; }
-    [Index(17)] [UsedImplicitly] public string? DeclinableForm { get; set; }
-    [Index(18)] [UsedImplicitly] public string? Enunciation { get; set; }
-    [Index(19)] [UsedImplicitly] public string? Transferred { get; set; }
-    [Index(20)] [UsedImplicitly] public string? StartTime { get; set; }
-    [Index(21)] [UsedImplicitly] public string? EndTime { get; set; }
-    [Index(22)] [UsedImplicitly] public string? UsageArea { get; set; }
-    [Index(23)] [UsedImplicitly] public string? UsageFrequency { get; set; }
-    [Index(24)] [UsedImplicitly] public string? Comments { get; set; }
-    [Index(25)] [UsedImplicitly] public string? MapName { get; set; }
-    [Index(26)] [UsedImplicitly] public string? OfficialNameAndSource { get; set; }
-    [Index(27)] [UsedImplicitly] public string? AllNames { get; set; }
-    [Index(28)] [UsedImplicitly] public string? Official { get; set; }
-    [Index(29)] [UsedImplicitly] public string? GeoLongitudeAlt { get; set; }
-    [Index(30)] [UsedImplicitly] public string? GeoLatitudeAlt { get; set; }
-    [Index(31)] [UsedImplicitly] public string? Form { get; set; }
-    [Index(32)] [UsedImplicitly] public string? FormId { get; set; }
-    [Index(33)] [UsedImplicitly] public string? DateModified { get; set; }
+    [CsvColumn(Index = 0)]  [UsedImplicitly] public string? EntryID { get; set; }
+    [CsvColumn(Index = 1)]  [UsedImplicitly] public string? ObjectId { get; set; }
+    [CsvColumn(Index = 2)]  [UsedImplicitly] public string? MainName { get; set; }
+    [CsvColumn(Index = 3)]  [UsedImplicitly] public string? SecondaryMainName { get; set; } 
+    [CsvColumn(Index = 4)]  [UsedImplicitly] public string? State { get; set; }
+    [CsvColumn(Index = 5)]  [UsedImplicitly] public string? AtkCode { get; set; }
+    [CsvColumn(Index = 6)]  [UsedImplicitly] public string? Parish { get; set; }
+    [CsvColumn(Index = 7)]  [UsedImplicitly] public string? Municipality { get; set; }
+    [CsvColumn(Index = 8)]  [UsedImplicitly] public string? Type { get; set; }
+    [CsvColumn(Index = 9)]  [UsedImplicitly] public string? GeoLatitude { get; set; } 
+    [CsvColumn(Index = 10)] [UsedImplicitly] public string? GeoLongitude { get; set; }
+    [CsvColumn(Index = 11)] [UsedImplicitly] public string? OfficialName { get; set; }
+    [CsvColumn(Index = 12)] [UsedImplicitly] public string? OfficialSource { get; set; }
+    [CsvColumn(Index = 13)] [UsedImplicitly] public string? NameId { get; set; }
+    [CsvColumn(Index = 14)] [UsedImplicitly] public string? Name { get; set; }
+    [CsvColumn(Index = 15)] [UsedImplicitly] public string? Pronunciation { get; set; }
+    [CsvColumn(Index = 16)] [UsedImplicitly] public string? IsMain { get; set; }
+    [CsvColumn(Index = 17)] [UsedImplicitly] public string? DeclinableForm { get; set; }
+    [CsvColumn(Index = 18)] [UsedImplicitly] public string? Enunciation { get; set; }
+    [CsvColumn(Index = 19)] [UsedImplicitly] public string? Transferred { get; set; }
+    [CsvColumn(Index = 20)] [UsedImplicitly] public string? StartTime { get; set; }
+    [CsvColumn(Index = 21)] [UsedImplicitly] public string? EndTime { get; set; }
+    [CsvColumn(Index = 22)] [UsedImplicitly] public string? UsageArea { get; set; }
+    [CsvColumn(Index = 23)] [UsedImplicitly] public string? UsageFrequency { get; set; }
+    [CsvColumn(Index = 24)] [UsedImplicitly] public string? Comments { get; set; }
+    [CsvColumn(Index = 25)] [UsedImplicitly] public string? MapName { get; set; }
+    [CsvColumn(Index = 26)] [UsedImplicitly] public string? OfficialNameAndSource { get; set; }
+    [CsvColumn(Index = 27)] [UsedImplicitly] public string? AllNames { get; set; }
+    [CsvColumn(Index = 28)] [UsedImplicitly] public string? Official { get; set; }
+    [CsvColumn(Index = 29)] [UsedImplicitly] public string? GeoLongitudeAlt { get; set; }
+    [CsvColumn(Index = 30)] [UsedImplicitly] public string? GeoLatitudeAlt { get; set; }
+    [CsvColumn(Index = 31)] [UsedImplicitly] public string? Form { get; set; }
+    [CsvColumn(Index = 32)] [UsedImplicitly] public string? FormId { get; set; }
+    [CsvColumn(Index = 33)] [UsedImplicitly] public string? DateModified { get; set; }
 
     
     // Cached property get methods for each field
@@ -902,8 +889,8 @@ public class RawVdbEntry
 
             foreach (PropertyInfo property in typeof(RawVdbEntry).GetProperties(BindingFlags.Instance | BindingFlags.Public))
             {
-                IndexAttribute indexAttr = property.GetCustomAttribute<IndexAttribute>() ?? throw new Exception("RawVdbEntry property missing Index attribute: " + property.Name);
-                _fieldGetters[indexAttr.Index] = property.GetGetMethod(true)!;
+                CsvColumnAttribute columnAttr = property.GetCustomAttribute<CsvColumnAttribute>() ?? throw new Exception("RawVdbEntry property missing CsvColumn attribute: " + property.Name);
+                _fieldGetters[columnAttr.Index] = property.GetGetMethod(true)!;
             }
         }
         

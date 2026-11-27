@@ -30,7 +30,7 @@ public abstract class GTFSAnalysisData : AnalysisData, IDatedAnalysisData
     {
         if (NeedsBrowserDownload)
         {
-            WebsiteBrowsingHelper.DownloadPage(
+            WebsiteBrowsingHelper.DownloadFile(
                 DataURL,
                 DataFileName
             );

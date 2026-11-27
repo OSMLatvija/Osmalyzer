@@ -136,18 +136,11 @@ public static class WebsiteBrowsingHelper
         return result;
     }
 
+    /// <summary> Saves the page at the URL, as the browser has it after the actions, to the file </summary>
     public static void DownloadPage(string url, string fileName, bool canUseCache = true, string? retryIfNotFoundInContent = null, params BrowsingAction[] browsingActions)
     {
         if (!WebsiteDownloadHelper.BrowsingEnabled)
             throw new Exception("Web browsing should only be performed in Download()");
-
-        // Ensure download directory exists and is cleared before navigation
-        string downloads = downloadDirectory ?? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "Downloads"));
-        Directory.CreateDirectory(downloads);
-        foreach (string path in Directory.GetFiles(downloads))
-        {
-            try { File.Delete(path); } catch { /* ignore file in use */ }
-        }
 
         // Perform navigation/actions and capture page HTML
         string contents = Read(url, canUseCache, null, browsingActions);
@@ -164,17 +157,33 @@ public static class WebsiteBrowsingHelper
             }
         }
 
-        // Detect if a download happened; allow a brief stabilization window (<= 10s)
-        string? downloadedPath = WaitForAnyDownload(downloads, TimeSpan.FromSeconds(10));
+        File.WriteAllText(fileName, contents);
+    }
 
-        if (downloadedPath != null)
+    /// <summary> Saves the file the browser downloads when it opens the URL </summary>
+    public static void DownloadFile(string url, string fileName)
+    {
+        if (!WebsiteDownloadHelper.BrowsingEnabled)
+            throw new Exception("Web browsing should only be performed in Download()");
+
+        // Ensure download directory exists and is cleared before navigation
+        string downloads = downloadDirectory ?? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "Downloads"));
+        Directory.CreateDirectory(downloads);
+        foreach (string path in Directory.GetFiles(downloads))
         {
-            File.Move(downloadedPath, fileName, true);
-            return;
+            try { File.Delete(path); } catch { /* ignore file in use */ }
         }
 
-        // No download occurred; save page HTML
-        File.WriteAllText(fileName, contents);
+        // Not from the cache, which has only the page the browser showed, so the browser navigates and downloads
+        _ = Read(url, false);
+
+        // Allow a brief stabilization window (<= 10s)
+        string? downloadedPath = WaitForAnyDownload(downloads, TimeSpan.FromSeconds(10));
+
+        if (downloadedPath == null)
+            throw new Exception("Browser downloaded no file from " + url);
+
+        File.Move(downloadedPath, fileName, true);
 
         // Local function: wait briefly for any file to appear and stabilize size
         static string? WaitForAnyDownload(string directory, TimeSpan timeout)

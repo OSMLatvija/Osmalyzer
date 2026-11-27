@@ -7,7 +7,7 @@ public class LVMPicnicSiteAnalysisData : AnalysisData
 {
     public override string Name => "LVM Picnic Sites";
 
-    public override string ReportWebLink => @"https://www.mammadaba.lv/karte";
+    public override string ReportWebLink => @"https://lvmgeo.lvm.lv/";
 
     protected override string DataFileIdentifier => "lvm-picnic-sites";
 
@@ -19,10 +19,10 @@ public class LVMPicnicSiteAnalysisData : AnalysisData
 
     protected override void Download()
     {
-        // https://lvmkartes.lvm.lv
-        // layer 9 = picnic sites
+        // LVM's geoportal https://lvmgeo.lvm.lv (mammadaba.lv's map redirects there)
+        // "LITEvLVMtourism" layer 15 = "Piknika vietas"
         WebsiteDownloadHelper.Download(
-            @"https://lvmkartes.lvm.lv/mammadaba/proxy/mamma1b719989bb6144a28e0d804259abb01d/MDvMapInfraWGS_V2/FeatureServer/9/query?f=json&returnGeometry=true&where=1%3D1&outFields=*&outSR=4326",
+            @"https://lvmgeo.lvm.lv/proxy-service/ff3c80cd2ba34b30b536a62aa1641523/LITEvLVMtourism/MapServer/15/query?f=json&returnGeometry=true&where=1%3D1&outFields=*&outSR=4326",
             DataFileName
         );
     }

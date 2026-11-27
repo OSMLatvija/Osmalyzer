@@ -1,6 +1,4 @@
-﻿using System.Globalization;
-
-namespace Osmalyzer;
+﻿namespace Osmalyzer;
 
 [UsedImplicitly]
 public class OsmPolyAnalysisData : AnalysisData, IDatedAnalysisData
@@ -19,12 +17,7 @@ public class OsmPolyAnalysisData : AnalysisData, IDatedAnalysisData
 
     public DateTime? RetrieveDataDate()
     {
-        string result = WebsiteDownloadHelper.Read("https://download.geofabrik.de/europe/latvia.html", true);
-                
-        Match match = Regex.Match(result, @"contains all OSM data up to ([^\.]+)\.");
-        string newestDateString = match.Groups[1].ToString(); // will be something like "2023-06-12T20:21:53Z"
-                
-        return DateTime.Parse(newestDateString, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+        return OsmAnalysisData.ReadGeofabrikStateDate(OsmAnalysisData.GeofabrikBaseUrl + "/europe/latvia/updates/state.txt");
     }
 
     protected override void Download()

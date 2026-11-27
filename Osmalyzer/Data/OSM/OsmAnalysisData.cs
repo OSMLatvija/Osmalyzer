@@ -27,17 +27,27 @@ public abstract class OsmAnalysisData : AnalysisData, IDatedAnalysisData
     
     protected abstract string DownloadUrlFile { get; }
 
+    /// <summary> The extract's replication state file, which has the time of its data </summary>
+    protected abstract string StateUrlFile { get; }
+
 
     public DateTime? RetrieveDataDate()
     {
-        string result = WebsiteDownloadHelper.Read(GeofabrikBaseUrl + "/" + DownloadUrlSubpage, true);
-                
-        Match match = Regex.Match(result, @"contains all OSM data up to <time[^>]*datetime=""([^""]+)""");
+        return ReadGeofabrikStateDate(GeofabrikBaseUrl + "/" + StateUrlFile);
+    }
+
+    /// <summary> Reads the data time from a Geofabrik extract's replication state file </summary>
+    public static DateTime ReadGeofabrikStateDate(string stateFileUrl)
+    {
+        string result = WebsiteDownloadHelper.Read(stateFileUrl, true);
+
+        // e.g. "timestamp=2026-11-26T21\:21\:01Z", with the colons escaped
+        Match match = Regex.Match(result, @"^timestamp=(.+)$", RegexOptions.Multiline);
         if (!match.Success)
-            throw new Exception("Could not find data date in Geofabrik download page for " + GeofabrikBaseUrl + "/" + DownloadUrlSubpage);
-        
-        string newestDateString = match.Groups[1].ToString(); // will be something like "2026-11-26T21:21:01+00:00"
-            
+            throw new Exception("Could not find data date in Geofabrik state file " + stateFileUrl);
+
+        string newestDateString = match.Groups[1].Value.Trim().Replace(@"\:", ":");
+
         return DateTime.Parse(newestDateString, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
     }
 

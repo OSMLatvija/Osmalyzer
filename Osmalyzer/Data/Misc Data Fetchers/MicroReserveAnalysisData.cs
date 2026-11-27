@@ -28,41 +28,14 @@ public class MicroReserveAnalysisData : AnalysisData, IDatedAnalysisData
 
     public DateTime? RetrieveDataDate()
     {
-        string result = WebsiteBrowsingHelper.Read( // data.gov.lv seems to not like direct download/scraping
-            "https://data.gov.lv/dati/lv/dataset/mikroliegumi", 
-            true
-        );
-
-        Match dateMatch = Regex.Match(result, @"Datu pēdējo izmaiņu datums</th>\s*<td class=""dataset-details"">\s*(\d{4})-(\d{2})-(\d{2})");
-        int newestYear = int.Parse(dateMatch.Groups[1].ToString());
-        int newestMonth = int.Parse(dateMatch.Groups[2].ToString());
-        int newestDay = int.Parse(dateMatch.Groups[3].ToString());
-                
-        return new DateTime(newestYear, newestMonth, newestDay);
+        // The dataset page's "Datu pēdējo izmaiņu datums" is this file's last change, by day
+        return FindShapefileResource().LastModified?.Date;
     }
 
     protected override void Download()
     {
-        string result = WebsiteBrowsingHelper.Read( // data.gov.lv seems to not like direct download/scraping
-            "https://data.gov.lv/dati/lv/dataset/mikroliegumi", 
-            true
-        );
-
-        Match urlMatch = Regex.Match(result, @"<a class=""heading"" href=""(/dati/lv/dataset/mikroliegumi/resource/[^""]+)"" title=""mikroliegumi"">");
-
-        string url = @"https://data.gov.lv" + urlMatch.Groups[1];
-
-        result = WebsiteBrowsingHelper.Read( // data.gov.lv seems to not like direct download/scraping
-            url, 
-            true
-        );
-
-        urlMatch = Regex.Match(result, @"URL: <a href=""([^""]+)""");
-
-        url = urlMatch.Groups[1].ToString();
-
         WebsiteDownloadHelper.Download(
-            url,
+            FindShapefileResource().Url,
             Path.Combine(CacheBasePath, @"micro-reserves.zip")
         );
     }
@@ -231,5 +204,16 @@ public class MicroReserveAnalysisData : AnalysisData, IDatedAnalysisData
 #if !REMOTE_EXECUTION
         dumpFileWriter.Close();
 #endif
+    }
+
+
+    /// <summary> Find the shapefile resource, since the dataset also has the same data as a geodatabase </summary>
+    [MustUseReturnValue]
+    private static DataGovLvResource FindShapefileResource()
+    {
+        return DataGovLvHelper.FindResource(
+            "mikroliegumi",
+            r => string.Equals(r.Format, "SHP", StringComparison.OrdinalIgnoreCase)
+        );
     }
 }

@@ -21,22 +21,9 @@ public class CulturalCenterAnalysisData : AnalysisData, IUndatedAnalysisData
 
     protected override void Download()
     {
-        string result = WebsiteBrowsingHelper.Read( // data.gov.lv seems to not like direct reading/scraping
-            ReportWebLink,
-            true
-        );
-
-        // The dropdown on the resource page has a CKAN datastore CSV dump link:
-        // <a class="dropdown-item" href="/dati/lv/datastore/dump/{id}?bom=True">CSV</a>
-        Match urlMatch = Regex.Match(result, @"href=""(/dati/lv/datastore/dump/[^""]+\?bom=True)""");
-
-        if (!urlMatch.Success)
-            throw new Exception("Could not find the datastore CSV dump URL for cultural center data on data.gov.lv page.");
-
-        string url = "https://data.gov.lv" + urlMatch.Groups[1].Value;
-
-        WebsiteBrowsingHelper.DownloadPage( // data.gov.lv seems to not like direct download
-            url,
+        // CKAN's datastore CSV dump of the resource, a fixed URL by its id
+        WebsiteDownloadHelper.Download(
+            "https://data.gov.lv/dati/lv/datastore/dump/f08a670c-dfab-44db-9ac7-fc3303182af3?bom=True",
             Path.Combine(CacheBasePath, DataFileIdentifier + @".csv")
         );
     }

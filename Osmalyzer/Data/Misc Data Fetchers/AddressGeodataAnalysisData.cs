@@ -45,19 +45,13 @@ public class AddressGeodataAnalysisData : AnalysisData, IUndatedAnalysisData
 
     protected override void Download()
     {
-        string result = WebsiteBrowsingHelper.Read( // data.gov.lv seems to not like direct reading/scraping
-            ReportWebLink, 
-            true
+        DataGovLvResource resource = DataGovLvHelper.FindResource(
+            "varis-atvertie-dati",
+            r => r.HasFileName("aw_shp.zip")
         );
 
-        Match urlMatch = Regex.Match(result, @"href=""(https:\/\/data\.gov\.lv\/dati\/dataset\/[^""]+?aw_shp\.zip)""");
-
-        if (!urlMatch.Success) throw new Exception("Could not find the download URL for data file.");
-        
-        string url = urlMatch.Groups[1].ToString();
-
-        WebsiteBrowsingHelper.DownloadPage( // data.gov.lv seems to not like direct download/scraping
-            url,
+        WebsiteDownloadHelper.Download(
+            resource.Url,
             Path.Combine(CacheBasePath, DataFileIdentifier + @".zip")
         );
     }

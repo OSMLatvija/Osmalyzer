@@ -80,20 +80,14 @@ public class VdbAnalysisData : AnalysisData, IUndatedAnalysisData
 
     protected override void Download()
     {
-        string result = WebsiteBrowsingHelper.Read( // data.gov.lv seems to not like direct reading/scraping
-            ReportWebLink,
-            true
+        // The file is on LĢIA's storage and dated in its name, e.g. CSV_20240703.zip
+        DataGovLvResource resource = DataGovLvHelper.FindResource(
+            "vietvrdu-datubze",
+            r => Regex.IsMatch(r.Url, @"/CSV_\d{8}\.zip$", RegexOptions.IgnoreCase)
         );
 
-        // Find the download link - pattern: href="(https://s3.storage.pub.lvdc.gov.lv/lgia-opendata/citi/vdb/CSV_\d{8}.zip)"
-        Match urlMatch = Regex.Match(result, @"href=""(https://s3\.storage\.pub\.lvdc\.gov\.lv/lgia-opendata/citi/vdb/CSV_\d{8}\.zip)""");
-
-        if (!urlMatch.Success) throw new Exception("Could not find the download URL for VDB place names CSV file.");
-
-        string url = urlMatch.Groups[1].ToString();
-
-        WebsiteBrowsingHelper.DownloadPage( // data.gov.lv seems to not like direct download/scraping
-            url,
+        WebsiteDownloadHelper.Download(
+            resource.Url,
             Path.Combine(CacheBasePath, DataFileIdentifier + @".zip")
         );
     }

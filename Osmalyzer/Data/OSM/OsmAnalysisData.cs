@@ -32,11 +32,11 @@ public abstract class OsmAnalysisData : AnalysisData, IDatedAnalysisData
     {
         string result = WebsiteDownloadHelper.Read(GeofabrikBaseUrl + "/" + DownloadUrlSubpage, true);
                 
-        Match match = Regex.Match(result, @"contains all OSM data up to ([^\.]+)\.");
+        Match match = Regex.Match(result, @"contains all OSM data up to <time[^>]*datetime=""([^""]+)""");
         if (!match.Success)
             throw new Exception("Could not find data date in Geofabrik download page for " + GeofabrikBaseUrl + "/" + DownloadUrlSubpage);
         
-        string newestDateString = match.Groups[1].ToString(); // will be something like "2023-06-12T20:21:53Z"
+        string newestDateString = match.Groups[1].ToString(); // will be something like "2026-11-26T21:21:01+00:00"
             
         return DateTime.Parse(newestDateString, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
     }

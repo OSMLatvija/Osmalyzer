@@ -1,7 +1,7 @@
 namespace Osmalyzer;
 
 [UsedImplicitly]
-public class RigasSatiksmeStopAnalyzer : PublicTransportStopAnalyzer<RigasSatiksmeAnalysisData>
+public class RigasSatiksmeStopAnalyzer : PublicTransportStopAnalyzer<RigasSatiksmeOpenDataAnalysisData>
 {
     protected override string Label => "Rigas Satiksme";
 

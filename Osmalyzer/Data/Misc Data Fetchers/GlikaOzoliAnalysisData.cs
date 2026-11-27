@@ -21,12 +21,8 @@ public class GlikaOzoliAnalysisData : AnalysisData, IUndatedAnalysisData
 
     protected override void Download()
     {
-        string infoPageText = WebsiteDownloadHelper.Read("https://lelb.lv/glika-ozoli", true);
-            
-        Match mapMatch = Regex.Match(infoPageText, @"data-url=""https://www\.google\.com/maps/d/embed\?mid=([a-zA-Z0-9_\.]+)&");
-        // https://www.google.com/maps/d/viewer?mid=1wRS7q3l_ESgCVKjHm1lO_dW0o3rSJYU
-
-        string mapId = mapMatch.Groups[1].ToString();
+        const string mapId = "1wRS7q3l_ESgCVKjHm1lO_dW0o3rSJYU";
+        // stable since 2023, so not retrieving from the info page, https://www.google.com/maps/d/viewer?mid=1wRS7q3l_ESgCVKjHm1lO_dW0o3rSJYU
 
         string kmlUrl = $@"https://www.google.com/maps/d/kml?mid={mapId}&forcekml=1";
         // forcekml to be readable xml kml and not "encoded" kmd

@@ -1,4 +1,5 @@
-﻿using iText.Kernel.Pdf;
+﻿using System.Globalization;
+using iText.Kernel.Pdf;
 using iText.Kernel.Pdf.Canvas.Parser;
 using iText.Kernel.Pdf.Canvas.Parser.Listener;
 
@@ -9,7 +10,7 @@ public class KuldigaRoadsAnalysisData : AnalysisData, IDatedAnalysisData
 {
     public override string Name => "Kuldiga Roads";
 
-    public override string ReportWebLink => @"https://www.kuldiga.lv/pasvaldiba/publiskie-dokumenti/autocelu-klases";
+    public override string ReportWebLink => dataPageUrl;
 
     public override bool NeedsPreparation => true;
 
@@ -22,37 +23,48 @@ public class KuldigaRoadsAnalysisData : AnalysisData, IDatedAnalysisData
     public List<string> RoadNames { get; private set; } = null!; // only null until prepared
 
 
+    private const string dataPageUrl = @"https://kuldigasnovads.lv/buvvalde/vide/autocelu-klasifikacija/";
+
+
     public DateTime? RetrieveDataDate()
     {
-        string result = WebsiteDownloadHelper.Read("https://www.kuldiga.lv/pasvaldiba/publiskie-dokumenti/autocelu-klases", true);
+        string result = WebsiteDownloadHelper.Read(dataPageUrl, true);
 
-        Match dateMatch = Regex.Match(result, @"Publicēts (\d{1,2})\.(\d{1,2})\.(\d{1,4})\s*(\d{1,2}):(\d{1,2})");
-        int newestYear = int.Parse(dateMatch.Groups[3].ToString());
-        int newestMonth = int.Parse(dateMatch.Groups[2].ToString());
-        int newestDay = int.Parse(dateMatch.Groups[1].ToString());
-        int newestHour = int.Parse(dateMatch.Groups[4].ToString());
-        int newestMinute = int.Parse(dateMatch.Groups[5].ToString());
-            
-        return new DateTime(newestYear, newestMonth, newestDay, newestHour, newestMinute, 0);
+        // The page's structured data, e.g. "dateModified":"2026-06-09T11:18:24+00:00"
+        Match dateMatch = Regex.Match(result, @"""dateModified"":""([^""]+)""");
+        if (!dateMatch.Success) throw new Exception("Data page has no modified date");
+
+        return DateTimeOffset.Parse(dateMatch.Groups[1].Value, CultureInfo.InvariantCulture).UtcDateTime;
     }
 
     protected override void Download()
     {
         // Storing files in sub-folder because we have many
-        if (!Directory.Exists(Path.Combine(CacheBasePath, DataFileIdentifier)))
-            Directory.CreateDirectory(Path.Combine(CacheBasePath, DataFileIdentifier));
+        string folder = Path.Combine(CacheBasePath, DataFileIdentifier);
 
-        string result = WebsiteDownloadHelper.Read("https://www.kuldiga.lv/pasvaldiba/publiskie-dokumenti/autocelu-klases", true);
+        // Files are numbered, so a shorter list would leave old ones behind
+        if (Directory.Exists(folder))
+            Directory.Delete(folder, true);
 
-        MatchCollection urlMatches = Regex.Matches(result, @"<a href=""(/images/Faili/Pasvaldiba/autoceli/[^""]+)"">");
+        Directory.CreateDirectory(folder);
+
+        string result = WebsiteDownloadHelper.Read(dataPageUrl, true);
+
+        // The PDFs are in the "existing road classification" section; the site's menu and footer link other PDFs
+        int sectionStart = result.IndexOf("Esošo autoceļu klasifikācija", StringComparison.Ordinal);
+        if (sectionStart == -1) throw new Exception("Data page has no road classification section");
+
+        int sectionEnd = result.IndexOf("su-spoiler-title", sectionStart, StringComparison.Ordinal);
+        string section = sectionEnd == -1 ? result[sectionStart..] : result[sectionStart..sectionEnd];
+
+        MatchCollection urlMatches = Regex.Matches(section, @"<a href=""(https://kuldigasnovads\.lv/wp-content/uploads/[^""]+\.pdf)""");
+        if (urlMatches.Count == 0) throw new Exception("Data page has no road classification PDFs");
 
         for (int i = 0; i < urlMatches.Count; i++)
         {
-            string url = @"https://www.kuldiga.lv" + urlMatches[i].Groups[1];
-
             WebsiteDownloadHelper.Download(
-                url,
-                Path.Combine(CacheBasePath, DataFileIdentifier, (i + 1) + ".pdf")
+                urlMatches[i].Groups[1].Value,
+                Path.Combine(folder, (i + 1) + ".pdf")
             );
         }
     }
@@ -77,6 +89,9 @@ public class KuldigaRoadsAnalysisData : AnalysisData, IDatedAnalysisData
 
                 //File.WriteAllText(i + pageNumber + ".txt", pageText);
 
+                if (!pageText.Any(char.IsLetterOrDigit))
+                    continue; // some files end with a blank page, or one with a stray mark
+
                 // 50 Dārzniecības iela 0,897 C
                     
                 // 13 6242B007 Kļaviņas – Gaņģīši 1,87 D 15 Stacijas iela 1,12 C
@@ -88,9 +103,14 @@ public class KuldigaRoadsAnalysisData : AnalysisData, IDatedAnalysisData
                 // 0,35 D                   
                     
                 // 1
-                // 6254A001 Krastnieki-Mazīvande 6,81 C                    
+                // 6254A001 Krastnieki-Mazīvande 6,81 C
 
-                MatchCollection matches = Regex.Matches(pageText, @"(?<![,\d])\d{1,2}\s*(?:\d{4}[ABC]\d{3}\s*)?([^\n,]{8,}?)\s*\d+,\d+");
+                // 2 6268D001 Vēju iela 0,62 D
+
+                // Newer files:
+                // 1 A100335100001 Ogpurvu ceļš 3.07 D
+
+                MatchCollection matches = Regex.Matches(pageText, @"(?<![,.\d])\d{1,3}\s*(?:\d{4}[A-D]\d{3}\s*|[A-Z]\d{12}\s*)?([^\n,]{8,}?)\s*\d+[,.]\d+");
                 // at some point regexes just look like I randomly mashed the keyboard
 
                 if (matches.Count == 0) throw new Exception("Something wrong with PDF or extracted text");

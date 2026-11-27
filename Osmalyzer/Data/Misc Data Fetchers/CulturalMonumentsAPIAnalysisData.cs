@@ -12,7 +12,7 @@ public class CulturalMonumentsAPIAnalysisData : AnalysisData, IUndatedAnalysisDa
     public override bool NeedsPreparation => true;
 
 
-    protected override string DataFileIdentifier => "cultural-monuments";
+    protected override string DataFileIdentifier => "cultural-monuments-api"; // not "cultural-monuments", which CulturalMonumentsMapAnalysisData uses
 
 
     public List<CulturalMonument> Monuments { get; private set; } = null!; // only null before prepared
@@ -56,7 +56,7 @@ public class CulturalMonumentsAPIAnalysisData : AnalysisData, IUndatedAnalysisDa
 
             for (int k = 0; k < count; k++)
             {
-                dynamic item = content.items[0];
+                dynamic item = content.items[k];
 
                 string name = item.name;
 

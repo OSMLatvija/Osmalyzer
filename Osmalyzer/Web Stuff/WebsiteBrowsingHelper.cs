@@ -13,6 +13,11 @@ public static class WebsiteBrowsingHelper
     public static List<string> RecentResponseHeaders { get; } = new List<string>();
 
     
+#if !REMOTE_EXECUTION
+    /// <summary> Chrome for Testing version for local runs; keep it within the DevTools versions of the Selenium.WebDriver package </summary>
+    private const string localChromeVersion = "158.0.8127.88";
+#endif
+
     private static IWebDriver? _driver;
 
     // Download directory to capture headless downloads
@@ -234,6 +239,14 @@ public static class WebsiteBrowsingHelper
         service.SuppressInitialDiagnosticInformation = true; // "Starting ChromeDriver" spam
         
         ChromeOptions options = new ChromeOptions();
+
+#if !REMOTE_EXECUTION
+        // Local runs use their own Chrome for Testing, downloaded by Selenium Manager into the app folder:
+        // the user's VPN lets only apps excluded by path bypass it, and the installed Chrome updates itself past the DevTools versions Selenium supports
+        Environment.SetEnvironmentVariable("SE_CACHE_PATH", Path.Combine(AppContext.BaseDirectory, "Selenium"));
+        Environment.SetEnvironmentVariable("SE_FORCE_BROWSER_DOWNLOAD", "true");
+        options.BrowserVersion = localChromeVersion;
+#endif
 
         options.AddArgument("--headless=new");
         //options.AddArgument("--enable-javascript");

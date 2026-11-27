@@ -33,6 +33,13 @@ public class CitroShopsAnalysisData : ShopListAnalysisData
                 
         string source = File.ReadAllText(DataFileName);
 
+        // The map's inline script comes URL-encoded as <script src="data:text/javascript,...">
+        source = Regex.Replace(
+            source,
+            @"src=""data:text/javascript,([^""]+)""",
+            m => @"src=""data:text/javascript," + Uri.UnescapeDataString(m.Groups[1].Value) + @""""
+        );
+
         MatchCollection matches = Regex.Matches(
             source, 
             @"\{\s*coords:\s*\{([^\}]+)\},\s*shopLogo:\s*'([^']+)',\s*content:\s*'([^']+)'\s*\},",

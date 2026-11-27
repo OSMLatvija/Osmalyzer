@@ -181,7 +181,8 @@ public static class WebsiteDownloadHelper
         
         HttpClientHandler handler = new HttpClientHandler
         {
-            AllowAutoRedirect = false
+            AllowAutoRedirect = false,
+            AutomaticDecompression = DecompressionMethods.All // some servers (citro.lv) gzip their response even when not asked to, which would get saved compressed
         };
         
         _httpClientInstance = new HttpClient(handler);

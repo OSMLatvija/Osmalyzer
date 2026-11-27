@@ -1,4 +1,6 @@
-﻿namespace Osmalyzer;
+﻿using Newtonsoft.Json.Linq;
+
+namespace Osmalyzer;
 
 [UsedImplicitly]
 public class AibeLatviaShopsAnalysisData : ShopListAnalysisData
@@ -31,27 +33,29 @@ public class AibeLatviaShopsAnalysisData : ShopListAnalysisData
     {
         string source = File.ReadAllText(DataFileName);
         
-        MatchCollection matches = Regex.Matches(
-            source, 
-            @"\[([\d\.]+),([\d\.]+),""([^""]+)"",""([^""]+)"",[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,""([^""]+)"",[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+\]"
-        );
-        
+        // Each shop is a JSON array starting with its coordinates, and fields get added at the end over time:
         // [56.95491,24.19849,"Dzelzavas iela 76, R\u012bga","V-980, Ankami SIA","08:00","22:00","08:00","22:00","08:00","22:00","R\u012bga","riga","partner","false","false","0","Partneris","29619824","","riga","","","","","","","riga"]
+        MatchCollection matches = Regex.Matches(
+            source,
+            @"\[-?[\d\.]+,-?[\d\.]+,""(?:[^""\\]|\\.)*""(?:,(?:""(?:[^""\\]|\\.)*""|null|true|false|-?[\d\.]+))*\]"
+        );
 
         if (matches.Count == 0)
             throw new Exception("Did not match any items on webpage");
-        
+
         _shops = new List<ShopData>();
 
         foreach (Match match in matches)
         {
-            double lat = double.Parse(match.Groups[1].ToString());
-            
-            double lon = double.Parse(match.Groups[2].ToString());
-            
-            string address = Regex.Unescape(match.Groups[3].ToString().Trim());
-            
-            string? company = Regex.Unescape(match.Groups[4].ToString().Trim());
+            JArray row = JArray.Parse(match.Value);
+
+            double lat = row[0].Value<double>();
+
+            double lon = row[1].Value<double>();
+
+            string address = row[2].Value<string>()!.Trim();
+
+            string? company = row[3].Value<string>()!.Trim();
             if (company == "")
             {
                 company = null;
@@ -62,7 +66,7 @@ public class AibeLatviaShopsAnalysisData : ShopListAnalysisData
                 if (company.ToLower().Contains("aibe")) company = null; // i.e. self - "Aibe pārtika SIA";
             }
 
-            ShopType shopType = ShopTypeFromRaw(match.Groups[5].ToString().Trim());
+            ShopType shopType = ShopTypeFromRaw(row[12].Value<string>()!.Trim());
 
             if (shopType is ShopType.Shop or ShopType.Partner) // todo: gas and bar? these have different tagging in osm
             {

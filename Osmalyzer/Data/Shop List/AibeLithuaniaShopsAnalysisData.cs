@@ -1,4 +1,6 @@
-﻿namespace Osmalyzer;
+﻿using Newtonsoft.Json.Linq;
+
+namespace Osmalyzer;
 
 [UsedImplicitly]
 public class AibeLithuaniaShopsAnalysisData : ShopListAnalysisData
@@ -31,27 +33,29 @@ public class AibeLithuaniaShopsAnalysisData : ShopListAnalysisData
     {
         string source = File.ReadAllText(DataFileName);
         
+        // Each shop is a JSON array starting with its coordinates, and fields get added at the end over time:
+        // [55.510023,25.5851706,"Taikos g. 2, Utena, Utenos r. sav., Lietuva","P-0155","08:00","22:00","08:00","22:00","08:00","22:00","Utenos apskritis","utenos-apskritis","shop","false","false","0","Parduotuv\u0117 AIB\u0116","","","utenos-apskritis","","","","","","","utena",null,""]
         MatchCollection matches = Regex.Matches(
-            source, 
-            @"\[([\d\.]+),([\d\.]+),""([^""]+)"",""([^""]+)"",[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,""([^""]+)"",[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,[^,]+\]"
+            source,
+            @"\[-?[\d\.]+,-?[\d\.]+,""(?:[^""\\]|\\.)*""(?:,(?:""(?:[^""\\]|\\.)*""|null|true|false|-?[\d\.]+))*\]"
         );
-        
-        // [56.0260816,21.0833377,"Pu\u0161yno g. 6, \u0160ilgali\u0173 k.","P-1967 Us\u0117nai, UAB","","","","","","","Taurag\u0117s apskritis","taurages-apskritis","shop","false","false","0","Parduotuv\u0117s","","","taurages-apskritis","","","","","","","silgaliu-k"]
 
         if (matches.Count == 0)
             throw new Exception("Did not match any items on webpage");
-        
+
         _shops = new List<ShopData>();
 
         foreach (Match match in matches)
         {
-            double lat = double.Parse(match.Groups[1].ToString());
-            
-            double lon = double.Parse(match.Groups[2].ToString());
-            
-            string address = Regex.Unescape(match.Groups[3].ToString().Trim());
-            
-            string? company = Regex.Unescape(match.Groups[4].ToString().Trim());
+            JArray row = JArray.Parse(match.Value);
+
+            double lat = row[0].Value<double>();
+
+            double lon = row[1].Value<double>();
+
+            string address = row[2].Value<string>()!.Trim();
+
+            string? company = row[3].Value<string>()!.Trim();
             if (company == "")
             {
                 company = null;
@@ -62,7 +66,7 @@ public class AibeLithuaniaShopsAnalysisData : ShopListAnalysisData
                 if (company.ToLower().Contains("aibe")) company = null; // i.e. self - "Aibe pārtika SIA";
             }
 
-            ShopType shopType = ShopTypeFromRaw(match.Groups[5].ToString().Trim());
+            ShopType shopType = ShopTypeFromRaw(row[12].Value<string>()!.Trim());
 
             if (shopType is ShopType.Shop or ShopType.Partner) // todo: gas and bar? these have different tagging in osm
             {

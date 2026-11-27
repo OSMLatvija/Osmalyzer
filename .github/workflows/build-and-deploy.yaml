@@ -1,5 +1,6 @@
 name: build-and-deploy
 on:
+  workflow_dispatch: # manual runs from the Actions tab
   push:
     branches:
     - main

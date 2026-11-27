@@ -3,6 +3,7 @@
 namespace Osmalyzer;
 
 [UsedImplicitly]
+[DisabledData("Website blocks automated access (Cloudflare bot check)")]
 public class VPVKACAnalysisData : AnalysisData, IUndatedAnalysisData
 {
     public override string Name => "VPVKAC";

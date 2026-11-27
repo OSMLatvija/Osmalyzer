@@ -17,37 +17,36 @@ public class GTFSVisits
             
         using GTFSCsvReader csv = new GTFSCsvReader(dataFileName);
 
+        // https://gtfs.org/documentation/schedule/reference/#stop_timestxt
+        // Columns vary by feed, e.g.
+        // trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type,drop_off_type
+        // trip_id,arrival_time,departure_time,stop_id,stop_sequence,stop_headsign,pickup_type,drop_off_type,shape_dist_traveled,timepoint
+
+        int tripIdIndex = csv.IndexOf("trip_id");
+        int stopIdIndex = csv.IndexOf("stop_id");
+        int pickupTypeIndex = csv.IndexOf("pickup_type");
+        int dropOffTypeIndex = csv.IndexOf("drop_off_type");
+
+        if (tripIdIndex == -1) throw new Exception($"Missing required column 'trip_id' in {dataFileName}");
+        if (stopIdIndex == -1) throw new Exception($"Missing required column 'stop_id' in {dataFileName}");
+
         while (csv.Read())
         {
-            // https://gtfs.org/documentation/schedule/reference/#stopstxt
-
-            // trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type,drop_off_type
-            // 3853,06:44:00,06:44:00,1336,7,0,3,3
-
-            // trip_id - 3853
-            // arrival_time - 06:44:00
-            // departure_time - 06:44:00
-            // stop_id - 1336
-            // stop_sequence - 7
-            // ?????? - 0 --- RS data has 7 headers but 8 values...
-            // pickup_type - 3
-            // drop_off_type - 3
-
-            string tripId = csv.GetString(0);
+            string tripId = csv.GetString(tripIdIndex);
             GTFSTrip? trip = trips.GetTrip(tripId);
 
-            string stopId = csv.GetString(3);
+            string stopId = csv.GetString(stopIdIndex);
             GTFSStop? stop = stops.GetStop(stopId);
             if (stop == null)
                 continue; // broken data?
 
             GTFSPickupType pickupType = GTFSPickupType.Unknown;
-            if (csv.FieldCount > 6)
-                pickupType = GetPickupTypeFromValue(csv.GetString(6));
+            if (pickupTypeIndex != -1 && pickupTypeIndex < csv.FieldCount)
+                pickupType = GetPickupTypeFromValue(csv.GetString(pickupTypeIndex));
 
             GTFSDropoffType dropOffType = GTFSDropoffType.Unknown;
-            if (csv.FieldCount > 7)
-                dropOffType = GetDropoffTypeFromValue(csv.GetString(7));
+            if (dropOffTypeIndex != -1 && dropOffTypeIndex < csv.FieldCount)
+                dropOffType = GetDropoffTypeFromValue(csv.GetString(dropOffTypeIndex));
             
             GTFSVisit newVisit = new GTFSVisit(trip, stop, pickupType, dropOffType);
 
@@ -65,11 +64,11 @@ public class GTFSVisits
     {
         return value switch
         {
-            "0" => GTFSPickupType.RegularlyScheduledPickup,
-            "1" => GTFSPickupType.NoPickupAvailable,
-            "2" => GTFSPickupType.MustPhoneAgencyToArrangePickup,
-            "3" => GTFSPickupType.MustCoordinateWithDriverToArrangePickup,
-            _   => GTFSPickupType.Invalid
+            "" or "0" => GTFSPickupType.RegularlyScheduledPickup, // empty means regular by the spec
+            "1"       => GTFSPickupType.NoPickupAvailable,
+            "2"       => GTFSPickupType.MustPhoneAgencyToArrangePickup,
+            "3"       => GTFSPickupType.MustCoordinateWithDriverToArrangePickup,
+            _         => GTFSPickupType.Invalid
         };
     }
     
@@ -78,11 +77,11 @@ public class GTFSVisits
     {
         return value switch
         {
-            "0" => GTFSDropoffType.RegularlyScheduledPickup,
-            "1" => GTFSDropoffType.NoPickupAvailable,
-            "2" => GTFSDropoffType.MustPhoneAgencyToArrangePickup,
-            "3" => GTFSDropoffType.MustCoordinateWithDriverToArrangePickup,
-            _   => GTFSDropoffType.Invalid
+            "" or "0" => GTFSDropoffType.RegularlyScheduledPickup, // empty means regular by the spec
+            "1"       => GTFSDropoffType.NoPickupAvailable,
+            "2"       => GTFSDropoffType.MustPhoneAgencyToArrangePickup,
+            "3"       => GTFSDropoffType.MustCoordinateWithDriverToArrangePickup,
+            _         => GTFSDropoffType.Invalid
         };
     }
 }

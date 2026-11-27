@@ -22,6 +22,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FuzzyAddressParsing", "Fuzz
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FuzzyAddressParsingTests", "FuzzyAddressParsingTests\FuzzyAddressParsingTests.csproj", "{15331FDC-AD9A-4B56-A587-322D44126E66}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GTFS", "GTFS\GTFS.csproj", "{5356F756-B56C-4118-98DE-1E8E2F3172B8}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -95,5 +97,11 @@ Global
 		{15331FDC-AD9A-4B56-A587-322D44126E66}.Release|Any CPU.Build.0 = Release|Any CPU
 		{15331FDC-AD9A-4B56-A587-322D44126E66}.Remote|Any CPU.ActiveCfg = Remote|Any CPU
 		{15331FDC-AD9A-4B56-A587-322D44126E66}.Remote|Any CPU.Build.0 = Remote|Any CPU
+		{5356F756-B56C-4118-98DE-1E8E2F3172B8}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5356F756-B56C-4118-98DE-1E8E2F3172B8}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5356F756-B56C-4118-98DE-1E8E2F3172B8}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5356F756-B56C-4118-98DE-1E8E2F3172B8}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5356F756-B56C-4118-98DE-1E8E2F3172B8}.Remote|Any CPU.ActiveCfg = Remote|Any CPU
+		{5356F756-B56C-4118-98DE-1E8E2F3172B8}.Remote|Any CPU.Build.0 = Remote|Any CPU
 	EndGlobalSection
 EndGlobal

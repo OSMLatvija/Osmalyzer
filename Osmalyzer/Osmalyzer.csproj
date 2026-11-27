@@ -18,6 +18,7 @@
       <ProjectReference Include="..\Core\Core.csproj" />
       <ProjectReference Include="..\FlatGeobuf\FlatGeobuf.csproj" />
       <ProjectReference Include="..\FuzzyAddressParsing\FuzzyAddressParsing.csproj" />
+      <ProjectReference Include="..\GTFS\GTFS.csproj" />
       <ProjectReference Include="..\WikidataSharp\WikidataSharp.csproj" />
     </ItemGroup>
 

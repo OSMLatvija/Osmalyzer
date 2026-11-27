@@ -1,4 +1,6 @@
-﻿using System.Text.Json;
+﻿using System.ComponentModel;
+using System.Diagnostics;
+using System.Text.Json;
 using System.Threading;
 using OpenQA.Selenium;
 using OpenQA.Selenium.Chrome;
@@ -274,8 +276,12 @@ public static class WebsiteBrowsingHelper
         options.AddUserProfilePreference("safebrowsing.enabled", true);
 
         ChromeDriver chromeDriver = new ChromeDriver(service, options);
-        
+
         _driver = chromeDriver;
+
+        // Chrome and chromedriver are separate processes that outlive the app unless the driver quits
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => QuitDriver();
+        AppDomain.CurrentDomain.UnhandledException += (_, _) => QuitDriver();
 
         chromeDriver.ExecuteCdpCommand(
             "Page.setDownloadBehavior",
@@ -325,6 +331,23 @@ public static class WebsiteBrowsingHelper
         }
     }
 
+    private static void QuitDriver()
+    {
+        if (_driver == null)
+            return;
+
+        try
+        {
+            _driver.Quit();
+        }
+        catch (WebDriverException)
+        {
+            // Chrome or chromedriver is already gone
+        }
+
+        _driver = null;
+    }
+
 #if !REMOTE_EXECUTION
     /// <summary> Puts Chrome for Testing <see cref="localChromeVersion"/> and its chromedriver into the app's Chrome folder, so the path the user excludes from the VPN never changes </summary>
     /// <returns>The Chrome folder</returns>
@@ -333,6 +356,8 @@ public static class WebsiteBrowsingHelper
     {
         string chromeFolder = Path.Combine(AppContext.BaseDirectory, "Chrome");
         string versionFile = Path.Combine(chromeFolder, "version.txt");
+
+        EndLeftoverChrome();
 
         if (File.Exists(versionFile) && File.ReadAllText(versionFile) == localChromeVersion)
             return chromeFolder;
@@ -367,6 +392,29 @@ public static class WebsiteBrowsingHelper
 
         return chromeFolder;
 
+
+        // A run stopped in the debugger never gets to quit its driver, so its Chrome keeps running and locks the folder
+        void EndLeftoverChrome()
+        {
+            string folderPrefix = chromeFolder + Path.DirectorySeparatorChar;
+
+            foreach (Process process in Process.GetProcessesByName("chrome").Concat(Process.GetProcessesByName("chromedriver")))
+            {
+                string? path;
+
+                try
+                {
+                    path = process.MainModule?.FileName;
+                }
+                catch (Win32Exception)
+                {
+                    continue; // another user's or an elevated process, never ours
+                }
+
+                if (path != null && path.StartsWith(folderPrefix, StringComparison.OrdinalIgnoreCase))
+                    process.Kill();
+            }
+        }
 
         static void CopyFolder(string source, string target)
         {

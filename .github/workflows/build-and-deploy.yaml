@@ -13,9 +13,9 @@ jobs:
     steps:
     - uses: browser-actions/setup-chrome@v2
     
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
     
-    - uses: actions/cache@v4
+    - uses: actions/cache@v6
       with:
         path: cache/
         key: osmalyzer-cache-${{ github.run_id }}
@@ -23,7 +23,7 @@ jobs:
         restore-keys: |
           osmalyzer-cache
     
-    - uses: actions/setup-dotnet@v4
+    - uses: actions/setup-dotnet@v6
       with:
         dotnet-version: 10.0.x
     
@@ -47,7 +47,7 @@ jobs:
     #  with:
     #    path: ./whyareyouslow.nettrace
        
-    - uses: actions/upload-pages-artifact@v3
+    - uses: actions/upload-pages-artifact@v5
       with:
         path: output/
         
@@ -67,4 +67,4 @@ jobs:
     runs-on: ubuntu-latest
     
     steps:
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5

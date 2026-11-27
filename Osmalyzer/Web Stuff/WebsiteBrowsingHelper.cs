@@ -266,7 +266,7 @@ public static class WebsiteBrowsingHelper
 
         chromeDriver.ExecuteCdpCommand(
             "Page.setDownloadBehavior",
-            new Dictionary<string, object>
+            new Dictionary<string, object?>
             {
                 { "behavior", "allow" },
                 { "downloadPath", downloadDirectory }

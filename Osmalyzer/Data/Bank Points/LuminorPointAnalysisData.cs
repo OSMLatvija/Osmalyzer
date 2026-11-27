@@ -1,4 +1,6 @@
-﻿namespace Osmalyzer;
+﻿using Newtonsoft.Json.Linq;
+
+namespace Osmalyzer;
 
 [UsedImplicitly]
 public class LuminorPointAnalysisData : BankPointAnalysisData
@@ -35,28 +37,37 @@ public class LuminorPointAnalysisData : BankPointAnalysisData
 
         Points = new List<BankPoint>();
         
-        MatchCollection matches = Regex.Matches(data, @"""\d+"":{""title"":""([^""]+)"",""geolocation"":{""lat"":""([^""]+)"",""lng"":""([^""]+)""},""address"":""([^""]+)"",""pin_icon"":""([^""]+)"",");
+        // The points are in the page's Drupal settings JSON: jQuery.extend(Drupal.settings, {...});
+        Match settingsMatch = Regex.Match(data, @"jQuery\.extend\(Drupal\.settings, (\{.+?\})\);\s*//--><!\]\]>", RegexOptions.Singleline);
 
-        // "13488":{"title":"TC B\u0112RNU PASAULE","geolocation":{"lat":"56.95712","lng":"24.133350000000064"},"address":"Mat\u012bsa iela 25","pin_icon":"cash-in-out","object_types":[71],"town":{"county":169,"town":159}},
+        if (!settingsMatch.Success)
+            throw new Exception("Did not find the Drupal settings on webpage");
 
-        if (matches.Count == 0)
+        JObject settings = JObject.Parse(settingsMatch.Groups[1].Value);
+
+        // "map_objects":{"13488":{"title":"TC B\u0112RNU PASAULE","geolocation":{"lat":"56.95712","lng":"24.133350000000064"},"address":"Mat\u012bsa iela 25","pin_icon":"cash-in-out","object_types":[71],"town":{"county":169,"town":159}}, ...}
+        JObject? mapObjects = settings.SelectToken("$..map_objects") as JObject;
+
+        if (mapObjects == null || mapObjects.Count == 0)
             throw new Exception("Did not find items on webpage");
-        
-        foreach (Match match in matches)
+
+        foreach (JProperty mapObject in mapObjects.Properties())
         {
+            JToken item = mapObject.Value;
+
             BankPointType type = RawTypeToPointType(
-                match.Groups[5].ToString(),
+                item.Value<string>("pin_icon")!,
                 out bool? deposit
             );
-            
+
             OsmCoord coord = new OsmCoord(
-                double.Parse(match.Groups[2].ToString()),
-                double.Parse(match.Groups[3].ToString())
+                double.Parse(item["geolocation"]!.Value<string>("lat")!),
+                double.Parse(item["geolocation"]!.Value<string>("lng")!)
             );
 
-            string name = Regex.Unescape(match.Groups[1].ToString());
+            string name = item.Value<string>("title")!;
 
-            string address = Regex.Unescape(match.Groups[4].ToString());
+            string address = item.Value<string>("address")!;
 
             BankPoint point = type switch
             {

@@ -14,7 +14,7 @@ public static class WebsiteBrowsingHelper
 
     
 #if !REMOTE_EXECUTION
-    /// <summary> Chrome for Testing version for local runs; keep it within the DevTools versions of the Selenium.WebDriver package </summary>
+    /// <summary> Chrome for Testing version for local runs; keep it within the DevTools versions of the Selenium.WebDriver package. A new one replaces the app's Chrome folder on the next run </summary>
     private const string localChromeVersion = "158.0.8127.88";
 #endif
 
@@ -235,18 +235,18 @@ public static class WebsiteBrowsingHelper
         if (_driver != null)
             return _driver;
         
-        ChromeDriverService service = ChromeDriverService.CreateDefaultService();
-        service.SuppressInitialDiagnosticInformation = true; // "Starting ChromeDriver" spam
-        
         ChromeOptions options = new ChromeOptions();
 
-#if !REMOTE_EXECUTION
-        // Local runs use their own Chrome for Testing, downloaded by Selenium Manager into the app folder:
+#if REMOTE_EXECUTION
+        ChromeDriverService service = ChromeDriverService.CreateDefaultService();
+#else
+        // Local runs use their own Chrome for Testing from a fixed folder beside the app:
         // the user's VPN lets only apps excluded by path bypass it, and the installed Chrome updates itself past the DevTools versions Selenium supports
-        Environment.SetEnvironmentVariable("SE_CACHE_PATH", Path.Combine(AppContext.BaseDirectory, "Selenium"));
-        Environment.SetEnvironmentVariable("SE_FORCE_BROWSER_DOWNLOAD", "true");
-        options.BrowserVersion = localChromeVersion;
+        string chromeFolder = PrepareLocalChrome();
+        options.BinaryLocation = Path.Combine(chromeFolder, "chrome.exe");
+        ChromeDriverService service = ChromeDriverService.CreateDefaultService(chromeFolder, "chromedriver.exe");
 #endif
+        service.SuppressInitialDiagnosticInformation = true; // "Starting ChromeDriver" spam
 
         options.AddArgument("--headless=new");
         //options.AddArgument("--enable-javascript");
@@ -324,4 +324,52 @@ public static class WebsiteBrowsingHelper
             }
         }
     }
+
+#if !REMOTE_EXECUTION
+    /// <summary> Puts Chrome for Testing <see cref="localChromeVersion"/> and its chromedriver into the app's Chrome folder, so the path the user excludes from the VPN never changes </summary>
+    /// <returns>The Chrome folder</returns>
+    [MustUseReturnValue]
+    private static string PrepareLocalChrome()
+    {
+        string chromeFolder = Path.Combine(AppContext.BaseDirectory, "Chrome");
+        string versionFile = Path.Combine(chromeFolder, "version.txt");
+
+        if (File.Exists(versionFile) && File.ReadAllText(versionFile) == localChromeVersion)
+            return chromeFolder;
+
+        // Selenium Manager downloads both into its cache, in folders named by version
+        string cacheFolder = Path.Combine(AppContext.BaseDirectory, "Selenium");
+        Environment.SetEnvironmentVariable("SE_CACHE_PATH", cacheFolder);
+        Environment.SetEnvironmentVariable("SE_FORCE_BROWSER_DOWNLOAD", "true"); // never the installed Chrome, even at the same version
+
+        DriverFinder finder = new DriverFinder(new ChromeOptions() { BrowserVersion = localChromeVersion });
+        string browserPath = finder.GetBrowserPathAsync(CancellationToken.None).AsTask().Result;
+        string driverPath = finder.GetDriverPathAsync(CancellationToken.None).AsTask().Result;
+
+        if (Directory.Exists(chromeFolder))
+            Directory.Delete(chromeFolder, true);
+
+        CopyFolder(Path.GetDirectoryName(browserPath)!, chromeFolder);
+        File.Copy(driverPath, Path.Combine(chromeFolder, "chromedriver.exe"));
+
+        // Written last, so an interrupted copy is redone next time
+        File.WriteAllText(versionFile, localChromeVersion);
+
+        Directory.Delete(cacheFolder, true);
+
+        return chromeFolder;
+
+
+        static void CopyFolder(string source, string target)
+        {
+            Directory.CreateDirectory(target);
+
+            foreach (string file in Directory.GetFiles(source))
+                File.Copy(file, Path.Combine(target, Path.GetFileName(file)));
+
+            foreach (string folder in Directory.GetDirectories(source))
+                CopyFolder(folder, Path.Combine(target, Path.GetFileName(folder)));
+        }
+    }
+#endif
 }

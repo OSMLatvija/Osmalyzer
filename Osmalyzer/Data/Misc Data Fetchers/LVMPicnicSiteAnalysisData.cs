@@ -21,7 +21,7 @@ public class LVMPicnicSiteAnalysisData : AnalysisData
     {
         // LVM's geoportal https://lvmgeo.lvm.lv (mammadaba.lv's map redirects there)
         // "LITEvLVMtourism" layer 15 = "Piknika vietas"
-        WebsiteDownloadHelper.Download(
+        WebsiteBrowsingHelper.DownloadPage( // HttpClient on Windows 10 can't complete a TLS handshake with lvmgeo.lvm.lv (Firefox can)
             @"https://lvmgeo.lvm.lv/proxy-service/ff3c80cd2ba34b30b536a62aa1641523/LITEvLVMtourism/MapServer/15/query?f=json&returnGeometry=true&where=1%3D1&outFields=*&outSR=4326",
             DataFileName
         );
@@ -30,6 +30,9 @@ public class LVMPicnicSiteAnalysisData : AnalysisData
     protected override void DoPrepare()
     {
         string source = File.ReadAllText(DataFileName);
+
+        // Due to headless browsing, it's wrapped in boilerplate HTML that we need to strip
+        source = WebsiteBrowsingHelper.TryUnwrapJsonFromBoilerplateHtml(source);
 
         using (JsonDocument doc = JsonDocument.Parse(source))
         {

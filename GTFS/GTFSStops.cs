@@ -30,6 +30,7 @@ public class GTFSStops
         if (stopLatIndex == -1) throw new Exception($"Missing required column 'stop_lat' in {dataFileName}");
         if (stopLonIndex == -1) throw new Exception($"Missing required column 'stop_lon' in {dataFileName}");
 
+        int stopDescriptionIndex = csv.IndexOf("stop_desc");
         int stopLocationTypeIndex = csv.IndexOf("location_type");
 
         bool anyRows = false;
@@ -53,6 +54,9 @@ public class GTFSStops
 
             string id = csv.GetString(stopIdIndex);
             string name = csv.GetString(stopNameIndex);
+            string? description = stopDescriptionIndex != -1 ? csv.GetString(stopDescriptionIndex) : null;
+            if (string.IsNullOrWhiteSpace(description))
+                description = null;
             if (!double.TryParse(csv.GetString(stopLatIndex), out double lat))
                 continue; // broken data
             if (!double.TryParse(csv.GetString(stopLonIndex), out double lon))
@@ -67,7 +71,7 @@ public class GTFSStops
             // JAP:ScheduledStopPoint:214,,Rosība,,56.63844,23.76668,,,0,JAP:StopArea:835383405,,0,
             // JAP:ScheduledStopPoint:215,,Rosība,,56.63854,23.76679,,,0,JAP:StopArea:835383405,,0,
             
-            GTFSStop stop = new GTFSStop(id, name, new OsmCoord(lat, lon), locationType);
+            GTFSStop stop = new GTFSStop(id, name, description, new OsmCoord(lat, lon), locationType);
 
             _stops.TryAdd(stop.Id, stop);
             // Latvijas Autobuss has duplicates, e.g.

@@ -6,8 +6,11 @@ public class GTFSStop
 
     public string Name { get; private set; }
         
+    /// <summary> `stop_desc`, if any </summary>
+    public string? Description { get; }
+
     public OsmCoord Coord { get; }
-    
+
     public GTFSStopLocationType LocationType { get; }
 
     
@@ -30,10 +33,11 @@ public class GTFSStop
     private readonly List<GTFSVisit> _visits = [ ];
 
 
-    public GTFSStop(string id, string name, OsmCoord coord, GTFSStopLocationType locationType)
+    public GTFSStop(string id, string name, string? description, OsmCoord coord, GTFSStopLocationType locationType)
     {
         Id = id;
         Name = name;
+        Description = description;
         Coord = coord;
         LocationType = locationType;
     }

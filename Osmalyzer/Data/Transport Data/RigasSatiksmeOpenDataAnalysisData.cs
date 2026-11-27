@@ -28,9 +28,44 @@ public class RigasSatiksmeOpenDataAnalysisData : GTFSAnalysisData
     private string? _dataUrl;
 
 
+    private const string requestStopDescription = "Pietura pēc pieprasījuma / Request stop";
+
+
     protected override void CleanUpGtfsData()
     {
-        // We don't have any known global issues
+        // RS no longer marks request stops in stop_times.txt (all pickup and drop-off types are 0, seen 2026-11),
+        // but in the stop's description instead, like:
+        // 5186a,,"Nacionālā bibliotēka","Pietura pēc pieprasījuma / Request stop",56.94143,24.09441,...
+        // This is the only description they use (as of 2026-11), others are empty
+
+        // RS has both regular and request stops, so not seeing either means we parsed something wrong
+        bool anyRegular = false;
+        bool anyRequest = false;
+
+        foreach (GTFSStop stop in Network.Stops.Stops)
+        {
+            switch (stop.Description)
+            {
+                case null:
+                    anyRegular = true;
+                    break;
+
+                case requestStopDescription:
+                    stop.CommonPickupType = GTFSPickupType.MustCoordinateWithDriverToArrangePickup;
+                    stop.CommonDropOffType = GTFSDropoffType.MustCoordinateWithDriverToArrangePickup;
+                    anyRequest = true;
+                    break;
+
+                default:
+                    throw new NotImplementedException($"Unknown Rigas Satiksme stop description `{stop.Description}` for stop {stop.Id}.");
+            }
+        }
+
+        if (!anyRegular)
+            throw new Exception("No regular Rigas Satiksme stops found; the data format may have changed.");
+
+        if (!anyRequest)
+            throw new Exception("No Rigas Satiksme request stops found; the data format may have changed.");
     }
 
 
